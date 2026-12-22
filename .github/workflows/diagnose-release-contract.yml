@@ -36,15 +36,14 @@ jobs:
               names = src.namelist()
               java_name = next(n for n in names if n.endswith("/app/src/main/java/com/darwish/store/CloudSyncManager.java"))
               java = src.read(java_name).decode("utf-8-sig")
-              if "import java.util.LinkedHashMap;" in java:
-                  print("LinkedHashMap import already exists; no source change needed.")
+              old_use = "LinkedHashMap<String,ArrayList<String[]>> grouped=new LinkedHashMap<>();"
+              new_use = "java.util.LinkedHashMap<String,ArrayList<String[]>> grouped=new java.util.LinkedHashMap<>();"
+              if old_use not in java:
+                  print("Expected single Stage125 LinkedHashMap declaration not found; refusing broad edit.")
                   with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-                      out.write("changed=false\n")
+                      out.write("changed=false\\n")
                   raise SystemExit(0)
-              package_line = next((line for line in java.splitlines() if line.startswith("package ")), None)
-              if not package_line:
-                  raise SystemExit("CloudSyncManager.java package declaration not found")
-              java = java.replace(package_line, package_line + "\n\nimport java.util.LinkedHashMap;", 1)
+              java = java.replace(old_use, new_use, 1)
               with ZipFile(temp, "w", ZIP_DEFLATED) as dst:
                   for info in src.infolist():
                       data = java.encode("utf-8") if info.filename == java_name else src.read(info.filename)
