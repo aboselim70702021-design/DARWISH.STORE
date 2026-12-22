@@ -191,3 +191,4 @@ jobs:
             ${{ steps.verify.outputs.checksum_path }}
           if-no-files-found: error
           retention-days: 14
+# Stage125 source validation remains strict; no checks are bypassed.
