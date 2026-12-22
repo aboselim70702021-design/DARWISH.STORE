@@ -87,7 +87,7 @@ jobs:
           PY
 
       - name: Apply Stage126 shared shop data sync and invoice parent ordering
-        working-directory: \${{ steps.locate.outputs.project_dir }}
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
@@ -146,7 +146,7 @@ jobs:
           # Keep sale_drafts as a standalone-safe header (hold/resume/status changes
           # need it); sale_draft_lines are imported only in their atomic draft bundle.
           safe_match = re.search(
-              r'(final String\\[\\] safeTables\\s*=\\s*new String\\[\\]\\s*\\{)(.*?)(\\};)',
+              r'(final String\[\] safeTables\s*=\s*new String\[\]\s*\{)(.*?)(\};)',
               cloud, re.S
           )
           if not safe_match:
@@ -158,12 +158,12 @@ jobs:
           for name in ("users", "user_permissions"):
               if name not in safe_names:
                   safe_names.append(name)
-          safe_replacement = safe_match.group(1) + "\\n                " + ", ".join(f'"{name}"' for name in safe_names) + "\\n        " + safe_match.group(3)
+          safe_replacement = safe_match.group(1) + "\n                " + ", ".join(f'"{name}"' for name in safe_names) + "\n        " + safe_match.group(3)
           cloud = cloud[:safe_match.start()] + safe_replacement + cloud[safe_match.end():]
 
           # Inbound standalone order: create/update user before its permission rows.
-          old_order = '"WHEN \\'settings\\' THEN 0 WHEN \\'categories\\' THEN 1 WHEN \\'app_preferences\\' THEN 4 WHEN \\'expense_categories\\' THEN 5 WHEN \\'products\\' THEN 6 WHEN \\'parties\\' THEN 7 WHEN \\'chart_accounts\\' THEN 8 "'
-          new_order = '"WHEN \\'settings\\' THEN 0 WHEN \\'categories\\' THEN 1 WHEN \\'users\\' THEN 2 WHEN \\'user_permissions\\' THEN 3 WHEN \\'app_preferences\\' THEN 4 WHEN \\'expense_categories\\' THEN 5 WHEN \\'products\\' THEN 6 WHEN \\'parties\\' THEN 7 WHEN \\'chart_accounts\\' THEN 8 "'
+          old_order = '"WHEN \'settings\' THEN 0 WHEN \'categories\' THEN 1 WHEN \'app_preferences\' THEN 4 WHEN \'expense_categories\' THEN 5 WHEN \'products\' THEN 6 WHEN \'parties\' THEN 7 WHEN \'chart_accounts\' THEN 8 "'
+          new_order = '"WHEN \'settings\' THEN 0 WHEN \'categories\' THEN 1 WHEN \'users\' THEN 2 WHEN \'user_permissions\' THEN 3 WHEN \'app_preferences\' THEN 4 WHEN \'expense_categories\' THEN 5 WHEN \'products\' THEN 6 WHEN \'parties\' THEN 7 WHEN \'chart_accounts\' THEN 8 "'
           patch_count = cloud.count(old_order)
           if patch_count != 1:
               raise SystemExit(f"CloudSyncManager.java: expected one standalone ordering anchor, found {patch_count}")
@@ -213,7 +213,7 @@ jobs:
               raise SystemExit("MainActivity.java: account-isolation helper/reference remains")
 
           # The two schema lists create UUIDs and triggers for every replicated table.
-          arrays = list(re.finditer(r'String\\[\\] tracked=\\{([^}]+)\\}', main))
+          arrays = list(re.finditer(r'String\[\] tracked=\{([^}]+)\}', main))
           full_arrays = [m for m in arrays if '"sale_heads"' in m.group(1)]
           if len(full_arrays) != 2:
               raise SystemExit(f"MainActivity.java: expected two main sync table arrays, found {len(full_arrays)}")
@@ -261,7 +261,7 @@ jobs:
           main = (ROOT / "app/src/main/java/com/darwish/store/MainActivity.java").read_text(encoding="utf-8")
           def require(condition, message):
               if not condition: raise SystemExit("FAIL: " + message)
-          m = re.search(r'final String\\[\\] safeTables\\s*=\\s*new String\\[\\]\\s*\\{([^}]+)\\}', cloud)
+          m = re.search(r'final String\[\] safeTables\s*=\s*new String\[\]\s*\{([^}]+)\}', cloud)
           require(m is not None, "inbound safe-table allowlist is missing")
           allow = set(re.findall(r'"([a-z_]+)"', m.group(1)))
           expected = {"promotions", "audit_log", "products", "parties", "custom_pages", "custom_page_versions", "custom_components", "custom_component_versions", "work_shifts", "sale_drafts", "daily_cash_closures", "categories", "settings", "expense_categories", "app_preferences", "purchase_receipt_photos", "chart_accounts", "lost_sales_opportunities", "customer_item_requests", "inventory_incidents", "recurring_expense_templates", "sync_assets", "users", "user_permissions"}
@@ -282,7 +282,7 @@ jobs:
               require('"' + blocked + '"' not in allow, "financial table must remain blocked from standalone import: " + blocked)
           require("SAVEPOINT inbox_event" in cloud and "ROLLBACK TO SAVEPOINT inbox_event" in cloud, "inbox event must rollback atomically")
           require('putMetadata(db,"suppress_outbox","1")' in cloud or 'putMetadata(db, "suppress_outbox", "1")' in cloud, "inbound replay must suppress echo events")
-          tracked_match = re.search(r'private static String\\[\\] trackedTables\\(\\)\\{return new String\\[\\]\\{(.*?)\\};\\}', cloud, re.S)
+          tracked_match = re.search(r'private static String\[\] trackedTables\(\)\{return new String\[\]\{(.*?)\};\}', cloud, re.S)
           require(tracked_match is not None, "tracked-table policy missing")
           tracked_names = set(re.findall(r'"([a-z_]+)"', tracked_match.group(1)))
           require({"users", "user_permissions", "sale_drafts", "sale_draft_lines"}.issubset(tracked_names), "shared user/permission records and both draft tables must be tracked")
