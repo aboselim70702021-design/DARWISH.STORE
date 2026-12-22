@@ -1,2 +1,0 @@
-# DARWISH.STORE
-Ashrat Omr POS
