@@ -1,4 +1,5 @@
 name: Build Darwish Store 0.22.33-stage125-local-account-sync-isolation
+# Stage125 compiler fix validated in the source archive before this build.
 
 # Release builds are intentionally manual.
 on:
