@@ -214,7 +214,7 @@ jobs:
               raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
           status_lines[1] = "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync"
           status_lines[2] = "versionCode 198"
-          status.write_text("\\n".join(status_lines) + "\\n", encoding="utf-8")
+          status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
           print("PASS: updated only current BUILD_STATUS_AR release header; historical archive references preserved")
 
           # The patch assertions above are the Stage126 source-contract checks.
