@@ -672,8 +672,12 @@ jobs:
           if "  @Override protected void onStop(){" not in main:
               main = once(main,
                   "  @Override protected void onDestroy(){",
-                  "  @Override protected void onStop(){super.onStop();autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();}\n  @Override protected void onDestroy(){autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();",
+                  "  @Override protected void onStop(){super.onStop();autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();}\n  @Override protected void onDestroy(){",
                   "MainActivity listener lifecycle")
+          destroy_anchor = "onDestroy(){printerActivityDestroyed=true;printerActivityForeground=false;printerReconnectHandler.removeCallbacks(printerReconnectRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);"
+          if main.count(destroy_anchor) != 1:
+              raise SystemExit("MainActivity: onDestroy cleanup anchor mismatch")
+          main = main.replace(destroy_anchor, destroy_anchor + "autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();", 1)
           main_path.write_text(main, encoding="utf-8")
           
           # Stage128 release identity and matching source contracts.
