@@ -154,7 +154,7 @@ jobs:
         if: steps.lint.outcome == 'success'
         shell: bash
         env:
-          DARWISH_SIGNING_BUNDLE: \${{ secrets.DARWISH_KEYSTORE_BASE64 }}
+          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
