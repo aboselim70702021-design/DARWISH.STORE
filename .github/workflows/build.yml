@@ -208,7 +208,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.34-STAGE126-SOURCE-FIXED
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE_FIXED.zip
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.34_STAGE126_DEVICE_LOCAL_CARTS_INVOICE_SYNC_SOURCE_FIXED.zip
           if-no-files-found: error
           retention-days: 14
 
