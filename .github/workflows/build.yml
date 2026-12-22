@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.35-stage127-safe-orphan-outbox
+name: Build Darwish Store 0.22.36-stage128-realtime-cloud-sync
 
 # Release builds are intentionally manual.
 on:
@@ -315,17 +315,17 @@ jobs:
           patch_once("app/build.gradle", "versionCode 197", "versionCode 199")
           patch_once("app/build.gradle",
               "versionName '0.22.33-stage125-local-account-sync-isolation'",
-              "versionName '0.22.35-stage127-safe-orphan-outbox'")
+              "versionName '0.22.36-stage128-realtime-cloud-sync'")
           patch_once("tools/verify_source.py",
               '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
-              '("versionCode", "199"), ("versionName", "0.22.35-stage127-safe-orphan-outbox")')
+              '("versionCode", "199"), ("versionName", "0.22.36-stage128-realtime-cloud-sync")')
 
           # Keep older test fixtures aligned with the current version only.
           for test in Path("tools").glob("test_*.py"):
               source = test.read_text(encoding="utf-8")
               updated = source.replace("versionCode 197", "versionCode 199")
-              updated = updated.replace("versionCode='197'", "versionCode='199'")
-              updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.35-stage127-safe-orphan-outbox")
+              updated = updated.replace("versionCode='197'", "versionCode='200'")
+              updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.36-stage128-realtime-cloud-sync")
               updated = updated.replace("DARWISH-STORE-0.22.34-device-local-carts-invoice-sync-APK", "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK")
               if updated != source:
                   test.write_text(updated, encoding="utf-8")
@@ -401,7 +401,7 @@ jobs:
           assert 'MAX_SYNC_ASSET_BYTES' in CLOUD
           assert "applicationId 'com.darwish.store'" in GRADLE
           assert 'versionCode 199' in GRADLE
-          assert "versionName '0.22.35-stage127-safe-orphan-outbox'" in GRADLE
+          assert "versionName '0.22.36-stage128-realtime-cloud-sync'" in GRADLE
           assert 'DATABASE_SCHEMA_VERSION=55' in MAIN
           print('PASS: users/permissions and suspended drafts are shared; active sessions remain device-local')
           '''
@@ -413,11 +413,11 @@ jobs:
 
           # Synchronize embedded workflow mirrors and status metadata with Stage127.
           old_release = "0.22.33-stage125-local-account-sync-isolation"
-          new_release = "0.22.35-stage127-safe-orphan-outbox"
+          new_release = "0.22.36-stage128-realtime-cloud-sync"
           old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
-          new_apk_artifact = "DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-APK-RELEASE"
+          new_apk_artifact = "DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-APK-RELEASE"
           old_lint_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT"
-          new_lint_artifact = "DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-LINT-REPORT"
+          new_lint_artifact = "DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-LINT-REPORT"
           workflow_copies = [Path(".github/workflows") / name for name in ("build.yml", "build-stage123.yml", "build-stage122.yml", "android-apk.yml")]
           workflow_copies += [Path("build.yml")]
           for workflow_copy in workflow_copies:
@@ -425,7 +425,7 @@ jobs:
               if old_release not in workflow_text:
                   raise SystemExit(f"{workflow_copy}: expected a stale Stage125 release identity")
               workflow_text = workflow_text.replace(old_release, new_release)
-              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='199'")
+              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='200'")
               if old_apk_artifact in workflow_text:
                   workflow_text = workflow_text.replace(old_apk_artifact, new_apk_artifact)
               if old_lint_artifact in workflow_text:
@@ -436,7 +436,7 @@ jobs:
           status_lines = status.read_text(encoding="utf-8").splitlines()
           if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
               raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
-          status_lines[1] = "الإصدار: 0.22.35-stage127-safe-orphan-outbox"
+          status_lines[1] = "الإصدار: 0.22.36-stage128-realtime-cloud-sync"
           status_lines[2] = "versionCode 199"
           status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
           print("PASS: updated only current BUILD_STATUS_AR release header; historical archive preserved")
@@ -444,18 +444,333 @@ jobs:
           print("PASS: Stage127 safe orphan outbox recovery and regression tests")
           PY
 
+      - name: Apply Stage128 realtime sync and clean-cloud bootstrap repair
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          
+          ROOT = Path(".")
+          def once(src, old, new, label):
+              n = src.count(old)
+              if n != 1:
+                  raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
+              return src.replace(old, new, 1)
+          
+          cloud_path = ROOT / "app/src/main/java/com/darwish/store/CloudSyncManager.java"
+          main_path = ROOT / "app/src/main/java/com/darwish/store/MainActivity.java"
+          cloud = cloud_path.read_text(encoding="utf-8")
+          main = main_path.read_text(encoding="utf-8")
+          
+          # Keep one bounded Firestore listener on the latest immutable event. Paging,
+          # deduplication and atomic replay remain owned by the durable inbox.
+          cloud = once(cloud,
+              "import com.google.firebase.firestore.QuerySnapshot;",
+              "import com.google.firebase.firestore.QuerySnapshot;\nimport com.google.firebase.firestore.ListenerRegistration;\nimport com.google.firebase.firestore.CollectionReference;",
+              "listener imports")
+          cloud = once(cloud,
+              '    private static String initializationError = "";',
+              '    private static String initializationError = "";\n    private static ListenerRegistration realtimeSyncListener;\n    private static String realtimeSyncListenerShop = "";',
+              "listener state")
+          listener_anchor = "    public static boolean isInitialized() { return auth != null && firestore != null; }"
+          listener_methods = '''    /** One-document change signal; durable inbox owns paging and idempotent replay. */
+              public static synchronized void startRealtimeSyncListener(Context context, Runnable onChange) {
+                  if (!isInitialized() || !isSignedIn()) { stopRealtimeSyncListener(); return; }
+                  String shop = shopId(context);
+                  if (shop == null || shop.trim().isEmpty()) { stopRealtimeSyncListener(); return; }
+                  if (realtimeSyncListener != null && shop.equals(realtimeSyncListenerShop)) return;
+                  stopRealtimeSyncListener();
+                  CollectionReference events = firestore.collection("shops").document(shop).collection("sync_events");
+                  Query latest = events.orderBy("uploadedAt", Query.Direction.DESCENDING).limit(1);
+                  realtimeSyncListenerShop = shop;
+                  realtimeSyncListener = latest.addSnapshotListener((snapshot, error) -> {
+                      if (error != null || snapshot == null || snapshot.isEmpty()) return;
+                      if (onChange != null) onChange.run();
+                  });
+              }
+          
+              public static synchronized void stopRealtimeSyncListener() {
+                  if (realtimeSyncListener != null) { realtimeSyncListener.remove(); realtimeSyncListener = null; }
+                  realtimeSyncListenerShop = "";
+              }
+          
+              /** Highest pending local outbox ID; SQLite writes are detected without waiting 15 seconds. */
+              public static long latestPendingOutboxId(SQLiteDatabase db) {
+                  Cursor c = null;
+                  try {
+                      c = db.rawQuery("SELECT IFNULL(MAX(id),0) FROM sync_outbox WHERE status='pending'", null);
+                      return c.moveToFirst() ? c.getLong(0) : 0L;
+                  } catch (Exception ignored) { return 0L; }
+                  finally { if (c != null) c.close(); }
+              }
+          
+          '''
+          cloud = once(cloud, listener_anchor, listener_methods + listener_anchor, "listener methods")
+          
+          # Repair a stale cloud bootstrap marker only after confirming that the declared
+          # immutable snapshot bundle is actually incomplete. Do not remove event documents.
+          start = cloud.index("    public static void prepareInitialFullSnapshot(Context context, SQLiteDatabase db,")
+          end = cloud.index("    public static boolean hasInitialSnapshotQueuedOrApplied(SQLiteDatabase db)", start)
+          old_method = cloud[start:end]
+          body_start = old_method.index("        String device=deviceId(context); DocumentReference ref=firestore.collection(\"shops\").document(shop);")
+          body = old_method[body_start:]
+          body = body.replace(
+              '        String device=deviceId(context); DocumentReference ref=firestore.collection("shops").document(shop);\n',
+              '        String device=deviceId(context);\n', 1)
+          bootstrap_head = r'''    public static void prepareInitialFullSnapshot(Context context, SQLiteDatabase db,
+                      SnapshotPreparation preparation, Callback callback) {
+                  if (!isInitialized() || !isSignedIn()) { callback.onComplete(false,"سجّل دخول المدير إلى الحساب السحابي أولًا"); return; }
+                  String shop=shopId(context); if(shop==null||shop.trim().isEmpty()){callback.onComplete(false,"ملف المحل السحابي غير موجود");return;}
+                  DocumentReference ref=firestore.collection("shops").document(shop);
+                  ref.get().addOnSuccessListener(shopDoc -> {
+                      String state=shopDoc.getString("initialSnapshotState");
+                      Long expectedValue=shopDoc.getLong("initialSnapshotEventCount");
+                      long expected=expectedValue==null?0L:expectedValue;
+                      String declaredBundle=safe(shopDoc.getString("initialSnapshotBundleId"));
+                      boolean claimsSnapshot="queued".equals(state)||"complete".equals(state);
+                      if(!claimsSnapshot||expected<=0L){claimInitialFullSnapshot(context,db,preparation,callback,ref);return;}
+                      Query bundleQuery=declaredBundle.isEmpty()?null:firestore.collection("shops").document(shop)
+                              .collection("sync_events").whereEqualTo("bundleId",declaredBundle).limit((int)Math.min(expected+1L,10001L));
+                      if(bundleQuery==null){repairMissingInitialSnapshotThenClaim(context,db,preparation,callback,ref,state,expected,0L,shopDoc);return;}
+                      bundleQuery.get().addOnSuccessListener(bundleEvents ->
+                              repairMissingInitialSnapshotThenClaim(context,db,preparation,callback,ref,state,expected,bundleEvents.size(),shopDoc))
+                          .addOnFailureListener(error -> callback.onComplete(false,"تعذر فحص حزمة تأسيس المحل قبل المزامنة: "+readable(error)));
+                  }).addOnFailureListener(error -> callback.onComplete(false,"تعذر قراءة حالة تأسيس المحل السحابية: "+readable(error)));
+              }
+          
+              private static void repairMissingInitialSnapshotThenClaim(Context context,SQLiteDatabase db,
+                      SnapshotPreparation preparation,Callback callback,DocumentReference ref,String state,
+                      long expected,long actual,DocumentSnapshot shopDoc) {
+                  com.google.firebase.Timestamp queuedAt=shopDoc.getTimestamp("initialSnapshotQueuedAt");
+                  long started=shopDoc.getLong("initialSnapshotStartedAtMs")==null?0L:shopDoc.getLong("initialSnapshotStartedAtMs");
+                  long markerTime=queuedAt==null?started:queuedAt.toDate().getTime();
+                  long age=markerTime<=0L?Long.MAX_VALUE:Math.max(0L,System.currentTimeMillis()-markerTime);
+                  boolean missing=actual!=expected;
+                  boolean staleComplete="complete".equals(state)&&missing;
+                  boolean staleQueued="queued".equals(state)&&missing&&age>30L*60L*1000L;
+                  if(!staleComplete&&!staleQueued){claimInitialFullSnapshot(context,db,preparation,callback,ref);return;}
+                  Map<String,Object> reset=new HashMap<>();
+                  reset.put("initialSnapshotState","idle");
+                  reset.put("initialSnapshotEventCount",0L);
+                  reset.put("initialSnapshotBundleId",com.google.firebase.firestore.FieldValue.delete());
+                  reset.put("initialSnapshotQueuedAt",com.google.firebase.firestore.FieldValue.delete());
+                  reset.put("initialSnapshotLastError","declared_initial_snapshot_bundle_missing_repaired");
+                  ref.set(reset,SetOptions.merge()).addOnSuccessListener(v->claimInitialFullSnapshot(context,db,preparation,callback,ref))
+                      .addOnFailureListener(error->callback.onComplete(false,"تعذر إصلاح مؤشر التأسيس السحابي؛ لم يتم حذف أي بيانات: "+readable(error)));
+              }
+          
+              private static void claimInitialFullSnapshot(Context context,SQLiteDatabase db,
+                      SnapshotPreparation preparation,Callback callback,DocumentReference ref) {
+          '''
+          cloud = cloud[:start] + bootstrap_head + body + cloud[end:]
+          
+          # Safe orphan handling is restricted to non-financial configuration, draft and
+          # account tables; invoice, stock and cash records remain blocked for review.
+          safe_anchor = '"categories","settings","app_preferences","expense_categories","purchase_receipt_photos","sync_assets").contains(table);'
+          if cloud.count(safe_anchor) != 2:
+              raise SystemExit(f"safe delete allowlist mismatch: found {cloud.count(safe_anchor)}")
+          cloud = cloud.replace(
+              safe_anchor,
+              '"categories","settings","app_preferences","expense_categories","purchase_receipt_photos","sync_assets","users","user_permissions").contains(table);')
+          helper_anchor = "    private static boolean hasRecordedSafeDelete(SQLiteDatabase db, String table, String entityUuid) {"
+          cloud = once(cloud, helper_anchor,
+              "    private static boolean isSafeOrphanOutboxTable(String table) { return isSafeBundleDeleteTable(table); }\n\n" + helper_anchor,
+              "safe orphan helper")
+          cloud = once(cloud,
+              "if (hasRecordedSafeDelete(db, e.table, e.entityId)) {",
+              "if (hasRecordedSafeDelete(db, e.table, e.entityId) || isSafeOrphanOutboxTable(e.table)) {",
+              "safe orphan outbox recovery")
+          
+          # A recovery snapshot must unblock clean receivers after the complete bundle is applied.
+          cloud = once(cloud,
+              'if(bundleId.startsWith("initial-snapshot-v1-"))putMetadata(db,"initial_snapshot_applied","1");',
+              'if(bundleId.startsWith("initial-snapshot-v1-") || bundleId.startsWith("shared-dataset-recovery-v2-"))putMetadata(db,"initial_snapshot_applied","1");',
+              "recovery snapshot bootstrap marker")
+          
+          # Drain all 250-event inbox pages in the same triggered cycle.
+          fetch_sig = '''    private static void fetchInboxPage(Context context, SQLiteDatabase db,
+                      com.google.firebase.firestore.CollectionReference events, Query query, Callback callback) {'''
+          fetch_wrapper = '''    private static void fetchInboxPage(Context context, SQLiteDatabase db,
+                      com.google.firebase.firestore.CollectionReference events, Query query, Callback callback) {
+                  fetchInboxPageAccumulated(context, db, events, query, callback, 0, 0);
+              }
+          
+              private static void fetchInboxPageAccumulated(Context context, SQLiteDatabase db,
+                      com.google.firebase.firestore.CollectionReference events, Query query, Callback callback,
+                      int totalDownloaded, int totalInserted) {'''
+          cloud = once(cloud, fetch_sig, fetch_wrapper, "paged inbox wrapper")
+          old_done = 'callback.onComplete(true, "تم تنزيل " + snapshot.size() + " حدث إلى صندوق الاستقبال الآمن، والجديد منها " + inserted + ". لم تُطبّق الأحداث على جداول البيع والمخزون بعد.");'
+          new_done = '''int downloaded = totalDownloaded + snapshot.size();
+                      int insertedTotal = totalInserted + inserted;
+                      if (snapshot.size() == 250 && !lastId.isEmpty()) {
+                          Query next = events.orderBy("uploadedAt").orderBy(FieldPath.documentId())
+                                  .startAfter(snapshot.getDocuments().get(snapshot.size() - 1)).limit(250);
+                          fetchInboxPageAccumulated(context, db, events, next, callback, downloaded, insertedTotal);
+                      } else {
+                          callback.onComplete(true, "تم تنزيل " + downloaded + " حدث إلى صندوق الاستقبال الآمن، والجديد منها " + insertedTotal + ".");
+                      }'''
+          cloud = once(cloud, old_done, new_done, "inbox pagination continuation")
+          
+          # Release the listener when Firebase is signed out.
+          cloud = once(cloud,
+              '    public static void signOut() {\n        if (auth != null) auth.signOut();\n    }',
+              '    public static void signOut() {\n        stopRealtimeSyncListener();\n        if (auth != null) auth.signOut();\n    }',
+              "signout listener cleanup")
+          cloud_path.write_text(cloud, encoding="utf-8")
+          
+          # Stop local watchers on logout/revocation and coalesce overlapping realtime requests.
+          main = once(main,
+              '  void invalidateAuthenticatedSession(){sessionGuardHandler.removeCallbacks(sessionGuardRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);',
+              '  void invalidateAuthenticatedSession(){sessionGuardHandler.removeCallbacks(sessionGuardRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();',
+              "session invalidation stops sync listener")
+          main = once(main,
+              '  void completeLogout(){\n    sessionGuardHandler.removeCallbacks(sessionGuardRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);',
+              '  void completeLogout(){\n    sessionGuardHandler.removeCallbacks(sessionGuardRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();',
+              "logout stops sync listener")
+          main = once(main,
+              '  private boolean autoSyncInProgress=false;\n  private boolean syncBootstrapCheckDone=false;',
+              '''  private boolean autoSyncInProgress=false;
+            private boolean syncBootstrapCheckDone=false;
+            private boolean realtimeSyncRequested=false;
+            private long lastObservedPendingOutboxId=-1L;
+            private final Runnable autoSyncOutboxWatchRunnable=new Runnable(){ public void run(){
+              if(isFinishing()||role.isEmpty()||db==null)return;
+              long latest=CloudSyncManager.latestPendingOutboxId(db.getReadableDatabase());
+              if(lastObservedPendingOutboxId<0L)lastObservedPendingOutboxId=latest;
+              else if(latest>lastObservedPendingOutboxId){lastObservedPendingOutboxId=latest;if(autoSyncInProgress)realtimeSyncRequested=true;else runAutomaticCloudSync();}
+              autoSyncHandler.postDelayed(this,1000L);
+            }};''',
+              "MainActivity realtime fields")
+          main = once(main,
+              '  void startAutomaticCloudSync(){\n    autoSyncHandler.removeCallbacks(autoSyncRunnable);\n    if(!role.isEmpty()){ runAutomaticCloudSync(); scheduleAutomaticCloudSync(); }\n  }',
+              '''  void startAutomaticCloudSync(){
+              autoSyncHandler.removeCallbacks(autoSyncRunnable);
+              autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);
+              if(!role.isEmpty()){
+                CloudSyncManager.startRealtimeSyncListener(this,()->runOnUiThread(()->{if(autoSyncInProgress)realtimeSyncRequested=true;else runAutomaticCloudSync();}));
+                if(db!=null)lastObservedPendingOutboxId=CloudSyncManager.latestPendingOutboxId(db.getReadableDatabase());
+                autoSyncHandler.postDelayed(autoSyncOutboxWatchRunnable,1000L);
+                runAutomaticCloudSync(); scheduleAutomaticCloudSync();
+              }
+            }
+            private void finishAutomaticCloudSync(){
+              autoSyncInProgress=false;
+              if(realtimeSyncRequested&&!isFinishing()&&!role.isEmpty()){
+                realtimeSyncRequested=false;
+                autoSyncHandler.post(this::runAutomaticCloudSync);
+              }
+            }''',
+              "MainActivity start sync")
+          a = main.index("  void runAutomaticCloudSync(){")
+          b = main.index("\n  void home(){", a)
+          block = main[a:b]
+          block = block.replace("autoSyncInProgress=false;", "finishAutomaticCloudSync();")
+          main = main[:a] + block + main[b:]
+          if "  @Override protected void onStop(){" not in main:
+              main = once(main,
+                  "  @Override protected void onDestroy(){",
+                  "  @Override protected void onStop(){super.onStop();autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();}\n  @Override protected void onDestroy(){autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();",
+                  "MainActivity listener lifecycle")
+          main_path.write_text(main, encoding="utf-8")
+          
+          # Stage128 release identity and matching source contracts.
+          build = ROOT / "app/build.gradle"
+          s = build.read_text(encoding="utf-8")
+          s = once(s, "versionCode 199", "versionCode 200", "versionCode")
+          s = once(s, "versionName '0.22.36-stage128-realtime-cloud-sync'", "versionName '0.22.36-stage128-realtime-cloud-sync'", "versionName")
+          build.write_text(s, encoding="utf-8")
+          verify = ROOT / "tools/verify_source.py"
+          s = verify.read_text(encoding="utf-8")
+          s = once(s, '("versionCode", "199"), ("versionName", "0.22.36-stage128-realtime-cloud-sync")',
+                   '("versionCode", "200"), ("versionName", "0.22.36-stage128-realtime-cloud-sync")',
+                   "verify_source release identity")
+          verify.write_text(s, encoding="utf-8")
+          
+          for workflow in list((ROOT / ".github/workflows").glob("*.yml")) + [ROOT / "build.yml"]:
+              if not workflow.exists(): continue
+              text = workflow.read_text(encoding="utf-8")
+              text = text.replace("0.22.36-stage128-realtime-cloud-sync", "0.22.36-stage128-realtime-cloud-sync")
+              text = text.replace("versionCode='200'", "versionCode='200'")
+              text = text.replace("versionCode 199", "versionCode 200")
+              workflow.write_text(text, encoding="utf-8")
+          for test in (ROOT / "tools").glob("test_*.py"):
+              text = test.read_text(encoding="utf-8")
+              text = text.replace("versionCode 199", "versionCode 200").replace("versionCode='200'", "versionCode='200'")
+              text = text.replace("0.22.36-stage128-realtime-cloud-sync", "0.22.36-stage128-realtime-cloud-sync")
+              test.write_text(text, encoding="utf-8")
+          
+          session_test = ROOT / "tools/test_session_lifecycle_guard.py"
+          if session_test.exists():
+              text = session_test.read_text(encoding="utf-8")
+              text = text.replace(
+                  "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){autoSyncInProgress=false;if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}",
+                  "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){finishAutomaticCloudSync();if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}")
+              session_test.write_text(text, encoding="utf-8")
+          
+          realtime_test = r'''#!/usr/bin/env python3
+          """Contracts for event-driven bidirectional sync and safe bootstrap repair."""
+          from pathlib import Path
+          import re
+          ROOT=Path(__file__).resolve().parents[1]
+          CLOUD=(ROOT/"app/src/main/java/com/darwish/store/CloudSyncManager.java").read_text(encoding="utf-8")
+          MAIN=(ROOT/"app/src/main/java/com/darwish/store/MainActivity.java").read_text(encoding="utf-8")
+          def require(ok,msg):
+              if not ok: raise SystemExit("FAIL: "+msg)
+          require("addSnapshotListener((snapshot, error) ->" in CLOUD,"Firestore change listener is missing")
+          require("Query.Direction.DESCENDING" in CLOUD and ".limit(1)" in CLOUD,"listener must observe only the latest event")
+          require("orderBy(FieldPath.documentId(), Query.Direction.DESCENDING)" not in CLOUD,"listener must not require a composite ordering index")
+          require("startRealtimeSyncListener(this" in MAIN and "stopRealtimeSyncListener()" in MAIN,"activity must own listener lifecycle")
+          require("autoSyncOutboxWatchRunnable" in MAIN and "postDelayed(this,1000L)" in MAIN,"local outbox must be detected promptly")
+          require("postDelayed(autoSyncRunnable,15000L)" in MAIN,"15-second schedule remains only as retry fallback")
+          require("fetchInboxPageAccumulated" in CLOUD and "snapshot.size() == 250" in CLOUD,"inbox pages must drain in one triggered cycle")
+          require("whereEqualTo(\"bundleId\",declaredBundle)" in CLOUD,"bootstrap must verify its declared cloud bundle")
+          require('age>30L*60L*1000L' in CLOUD,"incomplete queued bootstrap must have a safe 30-minute upload window")
+          require('initialSnapshotState","idle"' in CLOUD and "declared_initial_snapshot_bundle_missing_repaired" in CLOUD,"missing cloud snapshot marker must be repaired without deleting events")
+          require("stopRealtimeSyncListener();\n        if (auth != null) auth.signOut();" in CLOUD,"Firebase sign-out must release the listener")
+          require("autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();" in MAIN,"local logout/session invalidation must release realtime watchers")
+          tracked=re.search(r'private static String\[\] trackedTables\(\)\{return new String\[\]\{([^}]+)',CLOUD)
+          require(tracked is not None,"tracked table inventory is missing")
+          names=set(re.findall(r'"([a-z_]+)"',tracked.group(1)))
+          require({"users","user_permissions","sale_drafts","sale_draft_lines"}.issubset(names),"users, permissions and suspended drafts must remain shared")
+          require("login_sessions" not in tracked.group(1),"login sessions must stay local to each device")
+          require("DELETE FROM sync_outbox" not in CLOUD and "DELETE FROM sync_inbox" not in CLOUD,"repair must not clear local queues")
+          require("hasRecordedSafeDelete(db, e.table, e.entityId) || isSafeOrphanOutboxTable(e.table)" in CLOUD,"only safe-table orphan outbox events may be recovered")
+          safe_start=CLOUD.index("private static boolean isSafeBundleDeleteTable")
+          safe_end=CLOUD.index("private static boolean hasRecordedSafeDelete")
+          safe_block=CLOUD[safe_start:safe_end]
+          require('"users","user_permissions"' in safe_block,"shared account records need safe orphan recovery")
+          require('"sale_heads"' not in safe_block,"financial invoice headers must never be silently tombstoned")
+          print("PASS: Firestore listener, 1-second local outbox watcher and inbox page draining")
+          print("PASS: stale bootstrap marker repair preserves remote and local event documents")
+          print("PASS: shared users/permissions/drafts retained; per-device login sessions stay local")
+          '''
+          (ROOT / "tools/test_sync_realtime_delivery.py").write_text(realtime_test, encoding="utf-8")
+          
+          status = ROOT / "BUILD_STATUS_AR.txt"
+          if status.exists():
+              lines = status.read_text(encoding="utf-8").splitlines()
+              if len(lines) >= 3 and lines[2].startswith("versionCode "):
+                  lines[1] = "الإصدار: 0.22.36-stage128-realtime-cloud-sync"
+                  lines[2] = "versionCode 200"
+                  status.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          print("PASS: Stage128 real-time listener, orphan outbox recovery, full-page inbox drain and bootstrap repair")
+          
+          PY
       - name: Package corrected Stage125 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.35_STAGE127_SAFE_ORPHAN_OUTBOX_SOURCE_FIXED.zip" .
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.36_STAGE128_REALTIME_CLOUD_SYNC_SOURCE_FIXED.zip" .
 
       - name: Upload corrected Stage125 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.35-STAGE127-SOURCE-FIXED
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.35_STAGE127_SAFE_ORPHAN_OUTBOX_SOURCE_FIXED.zip
+          name: DARWISH-STORE-0.22.36-STAGE128-SOURCE-FIXED
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.36_STAGE128_REALTIME_CLOUD_SYNC_SOURCE_FIXED.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -496,7 +811,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-LINT-REPORT
+          name: DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -601,7 +916,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='199' versionName='0.22.35-stage127-safe-orphan-outbox'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='200' versionName='0.22.36-stage128-realtime-cloud-sync'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -609,7 +924,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-APK-RELEASE
+          name: DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
