@@ -319,18 +319,18 @@ jobs:
           # Advance release identity, while preserving all unrelated app metadata.
           patch_once("app/build.gradle", "versionCode 197", "versionCode 199")
           patch_once("app/build.gradle",
-              "versionName '0.22.35-stage127-safe-orphan-outbox'",
-              "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
+              "versionName '0.22.33-stage125-local-account-sync-isolation'",
+              "versionName '0.22.35-stage127-safe-orphan-outbox'")
           patch_once("tools/verify_source.py",
-              '("versionCode", "199"), ("versionName", "0.22.35-stage127-safe-orphan-outbox")',
-              '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
+              '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
+              '("versionCode", "199"), ("versionName", "0.22.35-stage127-safe-orphan-outbox")')
 
           # Keep older test fixtures aligned with the current version only.
           for test in Path("tools").glob("test_*.py"):
               source = test.read_text(encoding="utf-8")
-              updated = source.replace("versionCode 197", "versionCode 198")
-              updated = updated.replace("versionCode='197'", "versionCode='198'")
-              updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.34-stage126-device-local-carts-invoice-sync")
+              updated = source.replace("versionCode 197", "versionCode 199")
+              updated = updated.replace("versionCode='197'", "versionCode='199'")
+              updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.35-stage127-safe-orphan-outbox")
               updated = updated.replace("DARWISH-STORE-0.22.34-device-local-carts-invoice-sync-APK", "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK")
               if updated != source:
                   test.write_text(updated, encoding="utf-8")
@@ -416,7 +416,7 @@ jobs:
               'require(\'"sale_drafts", "daily_cash_closures"\' in SYNC,')
 
 
-          # Synchronize embedded workflow mirrors and status metadata with Stage126.
+          # Synchronize embedded workflow mirrors and status metadata with Stage127.
           old_release = "0.22.33-stage125-local-account-sync-isolation"
           new_release = "0.22.35-stage127-safe-orphan-outbox"
           old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
@@ -430,23 +430,23 @@ jobs:
               if old_release not in workflow_text:
                   raise SystemExit(f"{workflow_copy}: expected a stale Stage125 release identity")
               workflow_text = workflow_text.replace(old_release, new_release)
-              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='198'")
+              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='199'")
               if old_apk_artifact in workflow_text:
                   workflow_text = workflow_text.replace(old_apk_artifact, new_apk_artifact)
               if old_lint_artifact in workflow_text:
                   workflow_text = workflow_text.replace(old_lint_artifact, new_lint_artifact)
               workflow_copy.write_text(workflow_text, encoding="utf-8")
-          print("PASS: advanced all embedded workflow mirrors and artifact identities to Stage126")
+          print("PASS: advanced all embedded workflow mirrors and artifact identities to Stage127")
           status = Path("BUILD_STATUS_AR.txt")
           status_lines = status.read_text(encoding="utf-8").splitlines()
-          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
+          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync" or status_lines[2] != "versionCode 198":
               raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
           status_lines[1] = "الإصدار: 0.22.35-stage127-safe-orphan-outbox"
           status_lines[2] = "versionCode 199"
           status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
           print("PASS: updated only current BUILD_STATUS_AR release header; historical archive preserved")
 
-          print("PASS: Stage126 full shared-data source patches and regression tests")
+          print("PASS: Stage127 safe orphan outbox recovery and regression tests")
           PY
 
       - name: Package corrected Stage125 source
@@ -460,7 +460,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.35-STAGE127-SOURCE-FIXED
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.34_STAGE126_DEVICE_LOCAL_CARTS_INVOICE_SYNC_SOURCE_FIXED.zip
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.35_STAGE127_SAFE_ORPHAN_OUTBOX_SOURCE_FIXED.zip
           if-no-files-found: error
           retention-days: 14
 
