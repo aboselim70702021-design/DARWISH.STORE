@@ -154,10 +154,10 @@ jobs:
         if: steps.lint.outcome == 'success'
         shell: bash
         env:
-          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_SIGNING_BUNDLE }}
+          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          [[ -n "${DARWISH_SIGNING_BUNDLE:-}" ]] || { echo "Missing repository secret DARWISH_SIGNING_BUNDLE" >&2; exit 1; }
+          [[ -n "${DARWISH_SIGNING_BUNDLE:-}" ]] || { echo "Missing repository secret DARWISH_KEYSTORE_BASE64 (mapped to the signing bundle)" >&2; exit 1; }
           declare -A signing=()
           while IFS= read -r line || [[ -n "$line" ]]; do
             line="${line%$'\r'}"
