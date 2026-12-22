@@ -247,7 +247,7 @@ jobs:
           if cloud.count(bundle_user_order) != 1:
               raise SystemExit("CloudSyncManager.java: bundle user ordering anchor mismatch")
           cloud = cloud.replace(bundle_user_order, bundle_user_order_new, 1)
-                    cloud_path.write_text(cloud, encoding="utf-8")
+          cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
           main_path = Path("app/src/main/java/com/darwish/store/MainActivity.java")
