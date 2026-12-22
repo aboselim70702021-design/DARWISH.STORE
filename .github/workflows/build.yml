@@ -255,11 +255,6 @@ jobs:
           if cloud.count(apply_method) != 1:
               raise SystemExit("CloudSyncManager.java: inbox apply method anchor mismatch")
           cloud = cloud.replace(apply_method, worker_method, 1)
-          # Tombstone stale config/draft UUIDs safely; financial rows remain fail-closed.
-          stale_safe_anchor = "if (hasRecordedSafeDelete(db, e.table, e.entityId)) {"
-          if cloud.count(stale_safe_anchor) != 1:
-              raise SystemExit("CloudSyncManager.java: safe stale-row handling anchor mismatch")
-          cloud = cloud.replace(stale_safe_anchor, "if (isSafeBundleDeleteTable(e.table)) {", 1)
           cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
@@ -374,7 +369,7 @@ jobs:
           require("isDeviceLocalAccountTable" not in cloud and "disableDeviceLocalAccountSync" not in main, "user records must not be filtered out of cloud sync")
           require("isDeviceLocalTransientTable" not in cloud and "disableDeviceLocalSaleDraftSync" not in main, "drafts must not be filtered out of cloud sync")
           require('applySafeInboxEventsOnWorker' in cloud and 'Darwish-Sync-Inbox-Apply' in cloud, "inbox transaction replay must run on a serialized background worker, not the UI thread")
-          require('if (isSafeBundleDeleteTable(e.table)) {' in cloud, "safe stale settings/draft outbox rows must become tombstones")
+          require('hasRecordedSafeDelete(db, e.table, e.entityId)' in cloud, "only rows with a later recorded safe delete may become no-op tombstones")
           require("shared_dataset_recovery_v2_queued" in cloud and "queueSharedDatasetRecoverySnapshot" in cloud, "legacy rows must be re-published in a versioned atomic recovery bundle")
           for token in ("sync_id_map", "sync_inbox", "sync_conflicts", "sync_outbox"):
               require(token in main, "missing persistent sync table: " + token)
