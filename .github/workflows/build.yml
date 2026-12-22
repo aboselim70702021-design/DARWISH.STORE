@@ -250,6 +250,22 @@ jobs:
           if cloud.count(bundle_user_order) != 1:
               raise SystemExit("CloudSyncManager.java: bundle user ordering anchor mismatch")
           cloud = cloud.replace(bundle_user_order, bundle_user_order_new, 1)
+          apply_method = "    public static void applySafeInboxEvents(SQLiteDatabase db, Callback callback) {"
+          worker_method = """    private static final Object INBOX_APPLY_LOCK = new Object();
+    public static void applySafeInboxEvents(SQLiteDatabase db, Callback callback) {
+        Thread worker = new Thread(() -> {
+            synchronized (INBOX_APPLY_LOCK) {
+                applySafeInboxEventsOnWorker(db, callback);
+            }
+        }, "Darwish-Sync-Inbox-Apply");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private static void applySafeInboxEventsOnWorker(SQLiteDatabase db, Callback callback) {"""
+          if cloud.count(apply_method) != 1:
+              raise SystemExit("CloudSyncManager.java: inbox apply method anchor mismatch")
+          cloud = cloud.replace(apply_method, worker_method, 1)
           cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
@@ -363,6 +379,7 @@ jobs:
           require("sync_metadata" not in tracked_names, "per-device sync cursors and metadata must remain local")
           require("isDeviceLocalAccountTable" not in cloud and "disableDeviceLocalAccountSync" not in main, "user records must not be filtered out of cloud sync")
           require("isDeviceLocalTransientTable" not in cloud and "disableDeviceLocalSaleDraftSync" not in main, "drafts must not be filtered out of cloud sync")
+          require('applySafeInboxEventsOnWorker' in cloud and 'Darwish-Sync-Inbox-Apply' in cloud, "inbox transaction replay must run on a serialized background worker, not the UI thread")
           require("shared_dataset_recovery_v2_queued" in cloud and "queueSharedDatasetRecoverySnapshot" in cloud, "legacy rows must be re-published in a versioned atomic recovery bundle")
           for token in ("sync_id_map", "sync_inbox", "sync_conflicts", "sync_outbox"):
               require(token in main, "missing persistent sync table: " + token)
