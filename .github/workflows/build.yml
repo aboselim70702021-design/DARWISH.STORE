@@ -193,3 +193,4 @@ jobs:
           retention-days: 14
 # Stage125 source validation remains strict; no checks are bypassed.
 # Stage125 targeted repair validation uses the same required Python test dependencies.
+# Stage125 final validation uses the corrected source archive on main.
