@@ -139,18 +139,16 @@ jobs:
                   raise SystemExit(f"CloudSyncManager.java: expected exactly one ordering/policy anchor: {old}")
               source = source.replace(old, new)
 
-          old = '''                    if (isDeviceLocalAccountTable(e.table)) {
-                        markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");'''
+          old = '                    if (isDeviceLocalAccountTable(e.table)) {'
           new = '''                    if (isDeviceLocalTransientTable(e.table)) {
                         markInbox(db, e.eventId, "applied", "تم تجاهل مسودة بيع قديمة؛ سلال البيع محلية ومستقلة لكل جهاز");
                         db.execSQL("RELEASE SAVEPOINT inbox_event");
                         applied++;
                         continue;
                     }
-                    if (isDeviceLocalAccountTable(e.table)) {
-                        markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");'''
+                    if (isDeviceLocalAccountTable(e.table)) {'''
           if source.count(old) != 1:
-              raise SystemExit("CloudSyncManager.java: standalone draft-event handling anchor mismatch")
+              raise SystemExit("CloudSyncManager.java: standalone account-event branch anchor mismatch")
           source = source.replace(old, new)
           cloud.write_text(source, encoding="utf-8")
           print("PASS: CloudSyncManager.java invoice parent order and device-local draft handling")
