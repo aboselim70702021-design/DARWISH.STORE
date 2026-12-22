@@ -86,182 +86,245 @@ jobs:
           print("PASS: changed only snapshotCount local type from int to long")
           PY
 
-      - name: Apply Stage126 device-local carts and invoice parent ordering
-        working-directory: ${{ steps.locate.outputs.project_dir }}
+      - name: Apply Stage126 shared shop data sync and invoice parent ordering
+        working-directory: \${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          def patch(path, old, new, expected=1):
+          def patch_once(path, old, new):
               p = Path(path)
               source = p.read_text(encoding="utf-8")
-              found = source.count(old)
-              if found != expected:
-                  raise SystemExit(f"{path}: expected {expected} occurrences, found {found}; refusing unsafe patch")
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected one exact anchor, found {count}: {old!r}")
               p.write_text(source.replace(old, new), encoding="utf-8")
-              print(f"PASS: patched {path} ({found} occurrence(s))")
+              print(f"PASS: {path}: {old[:70]!r}")
 
-          cloud = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
-          source = cloud.read_text(encoding="utf-8")
-          old = 'for(String table:tables){if(!tableExists(db,table)||!columnExists(db,table,"sync_uuid"))continue;'
-          new = 'for(String table:tables){if(isDeviceLocalTransientTable(table)||!tableExists(db,table)||!columnExists(db,table,"sync_uuid"))continue;'
-          if source.count(old) != 2:
-              raise SystemExit("CloudSyncManager.java: expected two initial-snapshot loops")
-          source = source.replace(old, new)
+          cloud_path = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
+          cloud = cloud_path.read_text(encoding="utf-8")
 
-          anchor = '    /** Local cashier/admin accounts and permission rows must never cross devices. */'
-          helper = '''    /** Sale drafts are transient work-in-progress and remain isolated on each physical device. */
-          private static boolean isDeviceLocalTransientTable(String table) {
-              return "sale_drafts".equals(table) || "sale_draft_lines".equals(table);
-          }
+          # Shared user records and permission rows are shop data. The active
+          # login/session remains runtime-local and is deliberately not a table.
+          account_helper = re.compile(
+              r'\s*/\*\* Local cashier/admin accounts and permission rows must never cross devices\. \*/\s*'
+              r'private static boolean isDeviceLocalAccountTable\(String table\)\s*\{\s*'
+              r'return "users"\.equals\(table\) \|\| "user_permissions"\.equals\(table\);\s*\}\s*',
+              re.S
+          )
+          cloud, removed = account_helper.subn("\n", cloud)
+          if removed != 1:
+              raise SystemExit(f"CloudSyncManager.java: expected one obsolete local-account helper, removed {removed}")
 
-          '''
-          if source.count(anchor) != 1:
-              raise SystemExit("CloudSyncManager.java: transient-table helper anchor mismatch")
-          source = source.replace(anchor, helper + anchor)
+          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
+              '"chart_accounts","sync_assets"};',
+              '"chart_accounts","sync_assets","users","user_permissions"};')
 
+          # Remove all account-only skips. These records now travel through the
+          # same stable-UUID event path as other shared shop records.
+          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
+              "if (isDeviceLocalAccountTable(e.table)) continue;", "")
+          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
+              "if (isDeviceLocalAccountTable(e.table)) continue;", "")
+          account_inbox = re.compile(
+              r'\s*if \(isDeviceLocalAccountTable\(e\.table\)\) \{\s*'
+              r'markInbox\(db, e\.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية"\);\s*'
+              r'db\.execSQL\("RELEASE SAVEPOINT inbox_event"\);\s*applied\+\+;\s*continue;\s*\}\s*',
+              re.S
+          )
+          cloud, removed = account_inbox.subn("\n", cloud)
+          if removed != 1:
+              raise SystemExit(f"CloudSyncManager.java: expected one legacy account-event discard branch, removed {removed}")
+
+          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
+              "private static boolean isTrackedTable(String table) { return isDeviceLocalAccountTable(table) || Arrays.asList(trackedTables()).contains(table); }",
+              "private static boolean isTrackedTable(String table) { return Arrays.asList(trackedTables()).contains(table); }")
+
+          # Keep sale_drafts as a standalone-safe header (hold/resume/status changes
+          # need it); sale_draft_lines are imported only in their atomic draft bundle.
+          safe_match = re.search(
+              r'(final String\\[\\] safeTables\\s*=\\s*new String\\[\\]\\s*\\{)(.*?)(\\};)',
+              cloud, re.S
+          )
+          if not safe_match:
+              raise SystemExit("CloudSyncManager.java: inbound safe-table allowlist not found")
+          safe_names = re.findall(r'"([a-z_]+)"', safe_match.group(2))
+          if "sale_drafts" not in safe_names or "sale_draft_lines" not in safe_names:
+              raise SystemExit("CloudSyncManager.java: expected both draft tables in the base allowlist")
+          safe_names = [name for name in safe_names if name != "sale_draft_lines"]
+          for name in ("users", "user_permissions"):
+              if name not in safe_names:
+                  safe_names.append(name)
+          safe_replacement = safe_match.group(1) + "\\n                " + ", ".join(f'"{name}"' for name in safe_names) + "\\n        " + safe_match.group(3)
+          cloud = cloud[:safe_match.start()] + safe_replacement + cloud[safe_match.end():]
+
+          # Inbound standalone order: create/update user before its permission rows.
+          old_order = '"WHEN \\'settings\\' THEN 0 WHEN \\'categories\\' THEN 1 WHEN \\'app_preferences\\' THEN 4 WHEN \\'expense_categories\\' THEN 5 WHEN \\'products\\' THEN 6 WHEN \\'parties\\' THEN 7 WHEN \\'chart_accounts\\' THEN 8 "'
+          new_order = '"WHEN \\'settings\\' THEN 0 WHEN \\'categories\\' THEN 1 WHEN \\'users\\' THEN 2 WHEN \\'user_permissions\\' THEN 3 WHEN \\'app_preferences\\' THEN 4 WHEN \\'expense_categories\\' THEN 5 WHEN \\'products\\' THEN 6 WHEN \\'parties\\' THEN 7 WHEN \\'chart_accounts\\' THEN 8 "'
+          patch_count = cloud.count(old_order)
+          if patch_count != 1:
+              raise SystemExit(f"CloudSyncManager.java: expected one standalone ordering anchor, found {patch_count}")
+          cloud = cloud.replace(old_order, new_order)
+
+          # Keep financial parent rows ahead of their lines inside complete bundles.
           replacements = [
               ('case "sale_heads": case "purchase_heads": order=15; break; case "purchase_receipt_photos": order=16; break;',
                'case "sale_heads": case "purchase_heads": order=12; break; case "purchase_receipt_photos": order=16; break;'),
               ('case "returns": case "purchase_returns": order=11; break;',
                'case "returns": case "purchase_returns": order=17; break;'),
               ("WHEN 'sale_heads' THEN 15 WHEN 'purchase_heads' THEN 15",
-               "WHEN 'sale_heads' THEN 12 WHEN 'purchase_heads' THEN 12"),
-              ('                if (isDeviceLocalAccountTable(e.table)) continue;',
-               '                if (isDeviceLocalAccountTable(e.table) || isDeviceLocalTransientTable(e.table)) continue;'),
-              ('"custom_component_versions", "work_shifts", "sale_drafts", "sale_draft_lines", "daily_cash_closures",',
-               '"custom_component_versions", "work_shifts", "sale_draft_lines", "daily_cash_closures",')
+               "WHEN 'sale_heads' THEN 12 WHEN 'purchase_heads' THEN 12")
           ]
           for old, new in replacements:
-              if source.count(old) != 1:
-                  raise SystemExit(f"CloudSyncManager.java: expected exactly one ordering/policy anchor: {old}")
-              source = source.replace(old, new)
+              if cloud.count(old) != 1:
+                  raise SystemExit(f"CloudSyncManager.java: invoice-order anchor mismatch: {old}")
+              cloud = cloud.replace(old, new)
+          cloud_path.write_text(cloud, encoding="utf-8")
+          print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
-          old = '                    if (isDeviceLocalAccountTable(e.table)) {'
-          new = '''                    if (isDeviceLocalTransientTable(e.table)) {
-                        markInbox(db, e.eventId, "applied", "تم تجاهل مسودة بيع قديمة؛ سلال البيع محلية ومستقلة لكل جهاز");
-                        db.execSQL("RELEASE SAVEPOINT inbox_event");
-                        applied++;
-                        continue;
-                    }
-                    if (isDeviceLocalAccountTable(e.table)) {'''
-          if source.count(old) != 1:
-              raise SystemExit("CloudSyncManager.java: standalone account-event branch anchor mismatch")
-          source = source.replace(old, new)
-          cloud.write_text(source, encoding="utf-8")
-          print("PASS: CloudSyncManager.java invoice parent order and device-local draft handling")
+          main_path = Path("app/src/main/java/com/darwish/store/MainActivity.java")
+          main = main_path.read_text(encoding="utf-8")
 
-          main = Path("app/src/main/java/com/darwish/store/MainActivity.java")
-          source = main.read_text(encoding="utf-8")
-          patch("app/src/main/java/com/darwish/store/MainActivity.java",
-                'if(hasTable(d,"sync_outbox")&&hasTable(d,"sync_inbox"))disableDeviceLocalAccountSync(d);',
-                'if(hasTable(d,"sync_outbox")&&hasTable(d,"sync_inbox")){disableDeviceLocalAccountSync(d);disableDeviceLocalSaleDraftSync(d);}')
-          source = main.read_text(encoding="utf-8")
-          old = '"sale_drafts","sale_draft_lines",'
-          if source.count(old) != 2:
-              raise SystemExit("MainActivity.java: expected two shared trigger table lists to exclude sale drafts")
-          source = source.replace(old, "")
-          anchor = '    void disableDeviceLocalAccountSync(SQLiteDatabase d){'
-          helper = '''    void disableDeviceLocalSaleDraftSync(SQLiteDatabase d){
-            // Preserve local cart rows and queued bundle events; remove only cloud triggers.
-            for(String table:new String[]{"sale_drafts","sale_draft_lines"}){
-              String prefix="sync_"+table;
-              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_insert");
-              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_update");
-              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_delete");
-            }
-            if(hasTable(d,"sync_conflicts")){
-              d.execSQL("UPDATE sync_conflicts SET status='resolved',resolved_at=COALESCE(resolved_at,?),resolution_note='مسودات البيع أصبحت محلية ومستقلة لكل جهاز' WHERE status='open' AND entity_type IN ('sale_drafts','sale_draft_lines')",new Object[]{System.currentTimeMillis()});
-            }
-          }
-          '''
-          if source.count(anchor) != 1:
-              raise SystemExit("MainActivity.java: local draft trigger helper anchor mismatch")
-          source = source.replace(anchor, helper + anchor)
-          old = 'for(String table:tracked){if(!hasTable(d,table))continue;String prefix="sync_"+table;d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_insert");d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_update");d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_delete");ensureSyncTrackedTable(d,table);}'
-          if source.count(old) != 1:
-              raise SystemExit("MainActivity.java: transactional sync schema trigger loop mismatch")
-          source = source.replace(old, old + 'disableDeviceLocalSaleDraftSync(d);')
-          main.write_text(source, encoding="utf-8")
-          print("PASS: MainActivity.java keeps sale drafts local without deleting their rows")
+          # Remove the old code that intentionally dropped account sync triggers.
+          call_count = main.count("disableDeviceLocalAccountSync(d);")
+          if call_count != 2:
+              raise SystemExit(f"MainActivity.java: expected two account-sync disable calls, found {call_count}")
+          main = main.replace("disableDeviceLocalAccountSync(d);", "")
+          if "disableDeviceLocalAccountSync" in main:
+              method_start = main.find("void disableDeviceLocalAccountSync(SQLiteDatabase d)")
+              if method_start < 0:
+                  raise SystemExit("MainActivity.java: unexpected remaining account-isolation reference")
+              brace = main.find("{", method_start)
+              depth, method_end = 0, -1
+              for index in range(brace, len(main)):
+                  if main[index] == "{": depth += 1
+                  elif main[index] == "}":
+                      depth -= 1
+                      if depth == 0:
+                          method_end = index + 1
+                          break
+              if method_end < 0:
+                  raise SystemExit("MainActivity.java: could not safely locate account-isolation method end")
+              main = main[:method_start] + main[method_end:]
+          if "disableDeviceLocalAccountSync" in main:
+              raise SystemExit("MainActivity.java: account-isolation helper/reference remains")
 
-          patch("app/build.gradle",
-                "versionCode 197",
-                "versionCode 198")
-          patch("app/build.gradle",
-                "versionName '0.22.33-stage125-local-account-sync-isolation'",
-                "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
-          patch("tools/verify_source.py",
-                '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
-                '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
+          # The two schema lists create UUIDs and triggers for every replicated table.
+          arrays = list(re.finditer(r'String\\[\\] tracked=\\{([^}]+)\\}', main))
+          full_arrays = [m for m in arrays if '"sale_heads"' in m.group(1)]
+          if len(full_arrays) != 2:
+              raise SystemExit(f"MainActivity.java: expected two main sync table arrays, found {len(full_arrays)}")
+          for match in reversed(full_arrays):
+              names = re.findall(r'"([a-z_]+)"', match.group(1))
+              if "sale_drafts" not in names or "sale_draft_lines" not in names:
+                  raise SystemExit("MainActivity.java: a tracked array is missing the original draft tables")
+              if "users" not in names: names.append("users")
+              if "user_permissions" not in names: names.append("user_permissions")
+              replacement = 'String[] tracked={' + ','.join(f'"{name}"' for name in names) + '}'
+              main = main[:match.start()] + replacement + main[match.end():]
 
-          # Historical tests still assert Stage125 as the current release. Advance only
-          # their current-release literals; leave archived status/report text untouched.
+          # Do not add a local session table; the current login is held by the
+          # running app. Account/profile rows alone are synchronized.
+          if '"login_sessions"' in main or '"login_sessions"' in cloud:
+              raise SystemExit("Unexpected login_sessions table introduced into shared sync")
+          main_path.write_text(main, encoding="utf-8")
+          print("PASS: MainActivity installs sync triggers for shared accounts and preserves local sessions")
+
+          # Advance release identity, while preserving all unrelated app metadata.
+          patch_once("app/build.gradle", "versionCode 197", "versionCode 198")
+          patch_once("app/build.gradle",
+              "versionName '0.22.33-stage125-local-account-sync-isolation'",
+              "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
+          patch_once("tools/verify_source.py",
+              '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
+              '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
+
+          # Keep older test fixtures aligned with the current version only.
           for test in Path("tools").glob("test_*.py"):
-              text = test.read_text(encoding="utf-8")
-              updated = text.replace("versionCode 197", "versionCode 198")
+              source = test.read_text(encoding="utf-8")
+              updated = source.replace("versionCode 197", "versionCode 198")
               updated = updated.replace("versionCode='197'", "versionCode='198'")
               updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.34-stage126-device-local-carts-invoice-sync")
               updated = updated.replace("DARWISH-STORE-0.22.34-device-local-carts-invoice-sync-APK", "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK")
-              if updated != text:
+              if updated != source:
                   test.write_text(updated, encoding="utf-8")
 
-          # Stage126 now acknowledges obsolete device-local account events in the
-          # inbox (rather than leaving them pending forever). Keep the Stage125
-          # regression test aligned with that safer, idempotent behavior.
-          account_test = Path("tools/test_stage125_local_account_sync_isolation.py")
-          account_test_text = account_test.read_text(encoding="utf-8")
-          old_account_assertion = "assert 'if (isDeviceLocalAccountTable(e.table)) continue;' in CLOUD"
-          new_account_assertions = '''assert 'if (isDeviceLocalAccountTable(e.table)) {' in CLOUD
-          assert 'markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");' in CLOUD
-          assert 'RELEASE SAVEPOINT inbox_event' in CLOUD'''
-          if account_test_text.count(old_account_assertion) != 1:
-              raise SystemExit("Stage125 account isolation test: expected the original standalone-event assertion exactly once")
-          account_test.write_text(account_test_text.replace(old_account_assertion, new_account_assertions), encoding="utf-8")
-          print("PASS: updated the account-isolation regression assertion for acknowledged legacy inbox events")
+          safety_test = r'''#!/usr/bin/env python3
+          """Regression checks for full shared-shop replication and atomic financial bundles."""
+          from pathlib import Path
+          import re
+          ROOT = Path(__file__).resolve().parents[1]
+          cloud = (ROOT / "app/src/main/java/com/darwish/store/CloudSyncManager.java").read_text(encoding="utf-8")
+          main = (ROOT / "app/src/main/java/com/darwish/store/MainActivity.java").read_text(encoding="utf-8")
+          def require(condition, message):
+              if not condition: raise SystemExit("FAIL: " + message)
+          m = re.search(r'final String\\[\\] safeTables\\s*=\\s*new String\\[\\]\\s*\\{([^}]+)\\}', cloud)
+          require(m is not None, "inbound safe-table allowlist is missing")
+          allow = set(re.findall(r'"([a-z_]+)"', m.group(1)))
+          expected = {"promotions", "audit_log", "products", "parties", "custom_pages", "custom_page_versions", "custom_components", "custom_component_versions", "work_shifts", "sale_drafts", "daily_cash_closures", "categories", "settings", "expense_categories", "app_preferences", "purchase_receipt_photos", "chart_accounts", "lost_sales_opportunities", "customer_item_requests", "inventory_incidents", "recurring_expense_templates", "sync_assets", "users", "user_permissions"}
+          require(allow == expected, "unexpected inbound allowlist: " + repr(sorted(allow)))
+          require("sale_draft_lines" not in allow, "draft lines must travel with their draft head in a complete bundle")
+          require("expenses" not in allow, "expenses must travel with their cash/accounting side effects in a transaction bundle")
+          require("unbundled_product_opening_stock" in cloud, "standalone product import must not split an opening stock movement")
+          require('values.remove("id")' in cloud, "remote SQLite id must never be imported")
+          require('values.put("sync_uuid", e.entityId)' in cloud, "remote UUID must be preserved")
+          require('WHERE sync_uuid=?' in cloud, "entity identity must be UUID-based")
+          require("hasPendingLocalChange(db, e.table, e.entityId)" in cloud, "pending local edits need conflict protection")
+          require('recordConflict(db, e, "business_key_collision")' in cloud, "duplicate business keys need manual conflict handling")
+          require('"work_shifts".equals(table)' in cloud and '"sale_drafts".equals(table)', "open-shift and active-draft uniqueness conflicts must be guarded")
+          require("attachReferenceUuids" in cloud and "resolveReferenceUuids" in cloud, "numeric foreign keys must be translated through stable UUIDs")
+          require("status IN ('pending_apply','needs_dependency')" in cloud, "deferred dependent events must be retried")
+          require('saveIdMap(db, e.table, e.entityId, inserted)' in cloud, "remote-to-local ID map must persist after import")
+          for blocked in ("sale_heads", "sale_lines", "purchase_heads", "purchase_lines", "returns", "purchase_returns", "account_ledger", "stock_movements", "journal_entries", "journal_lines"):
+              require('"' + blocked + '"' not in allow, "financial table must remain blocked from standalone import: " + blocked)
+          require("SAVEPOINT inbox_event" in cloud and "ROLLBACK TO SAVEPOINT inbox_event" in cloud, "inbox event must rollback atomically")
+          require('putMetadata(db,"suppress_outbox","1")' in cloud or 'putMetadata(db, "suppress_outbox", "1")' in cloud, "inbound replay must suppress echo events")
+          tracked_match = re.search(r'private static String\\[\\] trackedTables\\(\\)\\{return new String\\[\\]\\{(.*?)\\};\\}', cloud, re.S)
+          require(tracked_match is not None, "tracked-table policy missing")
+          tracked_names = set(re.findall(r'"([a-z_]+)"', tracked_match.group(1)))
+          require({"users", "user_permissions", "sale_drafts", "sale_draft_lines"}.issubset(tracked_names), "shared user/permission records and both draft tables must be tracked")
+          require("sync_assets" in tracked_names, "custom images/fonts and their storage metadata must sync")
+          require("sync_metadata" not in tracked_names, "per-device sync cursors and metadata must remain local")
+          require("isDeviceLocalAccountTable" not in cloud and "disableDeviceLocalAccountSync" not in main, "user records must not be filtered out of cloud sync")
+          require("isDeviceLocalTransientTable" not in cloud and "disableDeviceLocalSaleDraftSync" not in main, "drafts must not be filtered out of cloud sync")
+          for token in ("sync_id_map", "sync_inbox", "sync_conflicts", "sync_outbox"):
+              require(token in main, "missing persistent sync table: " + token)
+          print("PASS: shared shop data, users, permissions, drafts and atomic financial dependencies")
+          '''
+          Path("tools/test_sync_safety.py").write_text(safety_test, encoding="utf-8")
 
-          # Sale drafts are local-only; remove both transient tables from the
-          # standalone inbound allowlist and align its exact safety contract.
-          patch("app/src/main/java/com/darwish/store/CloudSyncManager.java",
-                '"custom_component_versions", "work_shifts", "sale_draft_lines", "daily_cash_closures",',
-                '"custom_component_versions", "work_shifts", "daily_cash_closures",')
-          patch("tools/test_sync_safety.py",
-                '"custom_components", "custom_page_versions", "custom_component_versions", "work_shifts", "sale_drafts", "sale_draft_lines", "daily_cash_closures",',
-                '"custom_components", "custom_page_versions", "custom_component_versions", "work_shifts", "daily_cash_closures",')
+          account_test = r'''from pathlib import Path
+          ROOT = Path(__file__).resolve().parents[1]
+          CLOUD = (ROOT / 'app/src/main/java/com/darwish/store/CloudSyncManager.java').read_text(encoding='utf-8')
+          MAIN = (ROOT / 'app/src/main/java/com/darwish/store/MainActivity.java').read_text(encoding='utf-8')
+          GRADLE = (ROOT / 'app/build.gradle').read_text(encoding='utf-8')
+          STATUS = (ROOT / 'BUILD_STATUS_AR.txt').read_text(encoding='utf-8')
+          tracked = CLOUD.split('private static String[] trackedTables(){', 1)[1].split('};}', 1)[0]
+          assert '"users"' in tracked and '"user_permissions"' in tracked
+          assert '"sale_drafts"' in tracked and '"sale_draft_lines"' in tracked
+          assert 'disableDeviceLocalAccountSync' not in MAIN
+          assert 'isDeviceLocalAccountTable' not in CLOUD
+          assert 'isDeviceLocalTransientTable' not in CLOUD
+          assert 'CREATE TABLE users' in MAIN and 'CREATE TABLE IF NOT EXISTS user_permissions' in MAIN
+          assert '"users"' in MAIN and '"user_permissions"' in MAIN
+          assert '"login_sessions"' not in tracked
+          for table in ('products', 'sales', 'sale_heads', 'sale_lines', 'purchase_heads', 'purchase_lines', 'purchase_receipt_photos', 'sync_assets', 'parties', 'account_ledger'):
+              assert f'"{table}"' in tracked, f'{table} unexpectedly removed from sync tracking'
+          assert 'uploadPendingPurchaseReceiptPhotos(context,db' in CLOUD
+          assert 'downloadPendingPurchaseReceiptPhotos' in CLOUD
+          assert 'MAX_SYNC_ASSET_BYTES' in CLOUD
+          assert "applicationId 'com.darwish.store'" in GRADLE
+          assert 'versionCode 198' in GRADLE
+          assert "versionName '0.22.34-stage126-device-local-carts-invoice-sync'" in GRADLE
+          assert 'DATABASE_SCHEMA_VERSION=55' in MAIN
+          print('PASS: users/permissions and suspended drafts are shared; active sessions remain device-local')
+          '''
+          Path("tools/test_stage125_local_account_sync_isolation.py").write_text(account_test, encoding="utf-8")
 
-          print("PASS: advanced stale current-release test literals to Stage126; historical status files unchanged")
-          old_release = "0.22.33-stage125-local-account-sync-isolation"
-          new_release = "0.22.34-stage126-device-local-carts-invoice-sync"
-          old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
-          new_apk_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE"
-          old_lint_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT"
-          new_lint_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-LINT-REPORT"
-          workflow_copies = [Path(".github/workflows") / name for name in ("build.yml", "build-stage123.yml", "build-stage122.yml", "android-apk.yml")]
-          workflow_copies += [Path("build.yml")]
-          for workflow_copy in workflow_copies:
-              workflow_text = workflow_copy.read_text(encoding="utf-8")
-              if old_release not in workflow_text:
-                  raise SystemExit(f"{workflow_copy}: expected a stale Stage125 release identity")
-              workflow_text = workflow_text.replace(old_release, new_release)
-              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='198'")
-              if old_apk_artifact in workflow_text:
-                  workflow_text = workflow_text.replace(old_apk_artifact, new_apk_artifact)
-              if old_lint_artifact in workflow_text:
-                  workflow_text = workflow_text.replace(old_lint_artifact, new_lint_artifact)
-              workflow_copy.write_text(workflow_text, encoding="utf-8")
-          print("PASS: advanced every active embedded workflow copy and both root workflow mirrors to Stage126")
-          status = Path("BUILD_STATUS_AR.txt")
-          status_lines = status.read_text(encoding="utf-8").splitlines()
-          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
-              raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
-          status_lines[1] = "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync"
-          status_lines[2] = "versionCode 198"
-          status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
-          print("PASS: updated only current BUILD_STATUS_AR release header; historical archive references preserved")
-
-          # The patch assertions above are the Stage126 source-contract checks.
+          print("PASS: Stage126 full shared-data source patches and regression tests")
           PY
 
       - name: Package corrected Stage125 source
