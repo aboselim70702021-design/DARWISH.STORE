@@ -325,6 +325,36 @@ jobs:
           '''
           Path("tools/test_stage125_local_account_sync_isolation.py").write_text(account_test, encoding="utf-8")
 
+          # Synchronize embedded workflow mirrors and status metadata with Stage126.
+          old_release = "0.22.33-stage125-local-account-sync-isolation"
+          new_release = "0.22.34-stage126-device-local-carts-invoice-sync"
+          old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
+          new_apk_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE"
+          old_lint_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT"
+          new_lint_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-LINT-REPORT"
+          workflow_copies = [Path(".github/workflows") / name for name in ("build.yml", "build-stage123.yml", "build-stage122.yml", "android-apk.yml")]
+          workflow_copies += [Path("build.yml")]
+          for workflow_copy in workflow_copies:
+              workflow_text = workflow_copy.read_text(encoding="utf-8")
+              if old_release not in workflow_text:
+                  raise SystemExit(f"{workflow_copy}: expected a stale Stage125 release identity")
+              workflow_text = workflow_text.replace(old_release, new_release)
+              workflow_text = workflow_text.replace("versionCode='197'", "versionCode='198'")
+              if old_apk_artifact in workflow_text:
+                  workflow_text = workflow_text.replace(old_apk_artifact, new_apk_artifact)
+              if old_lint_artifact in workflow_text:
+                  workflow_text = workflow_text.replace(old_lint_artifact, new_lint_artifact)
+              workflow_copy.write_text(workflow_text, encoding="utf-8")
+          print("PASS: advanced all embedded workflow mirrors and artifact identities to Stage126")
+          status = Path("BUILD_STATUS_AR.txt")
+          status_lines = status.read_text(encoding="utf-8").splitlines()
+          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
+              raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
+          status_lines[1] = "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync"
+          status_lines[2] = "versionCode 198"
+          status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
+          print("PASS: updated only current BUILD_STATUS_AR release header; historical archive preserved")
+
           print("PASS: Stage126 full shared-data source patches and regression tests")
           PY
 
