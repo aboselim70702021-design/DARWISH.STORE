@@ -207,6 +207,20 @@ jobs:
               updated = updated.replace("DARWISH-STORE-0.22.34-device-local-carts-invoice-sync-APK", "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK")
               if updated != text:
                   test.write_text(updated, encoding="utf-8")
+
+          # Stage126 now acknowledges obsolete device-local account events in the
+          # inbox (rather than leaving them pending forever). Keep the Stage125
+          # regression test aligned with that safer, idempotent behavior.
+          account_test = Path("tools/test_stage125_local_account_sync_isolation.py")
+          account_test_text = account_test.read_text(encoding="utf-8")
+          old_account_assertion = "assert 'if (isDeviceLocalAccountTable(e.table)) continue;' in CLOUD"
+          new_account_assertions = '''assert 'if (isDeviceLocalAccountTable(e.table)) {' in CLOUD
+          assert 'markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");' in CLOUD
+          assert 'RELEASE SAVEPOINT inbox_event' in CLOUD'''
+          if account_test_text.count(old_account_assertion) != 1:
+              raise SystemExit("Stage125 account isolation test: expected the original standalone-event assertion exactly once")
+          account_test.write_text(account_test_text.replace(old_account_assertion, new_account_assertions), encoding="utf-8")
+          print("PASS: updated the account-isolation regression assertion for acknowledged legacy inbox events")
           print("PASS: advanced stale current-release test literals to Stage126; historical status files unchanged")
           old_release = "0.22.33-stage125-local-account-sync-isolation"
           new_release = "0.22.34-stage126-device-local-carts-invoice-sync"
