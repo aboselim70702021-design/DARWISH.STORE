@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.34-stage126-device-local-carts-invoice-sync
+name: Build Darwish Store 0.22.35-stage127-safe-orphan-outbox
 
 # Release builds are intentionally manual.
 on:
@@ -86,7 +86,7 @@ jobs:
           print("PASS: changed only snapshotCount local type from int to long")
           PY
 
-      - name: Apply Stage126 shared shop data sync and invoice parent ordering
+      - name: Apply Stage127 safe orphan outbox recovery
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
@@ -255,6 +255,11 @@ jobs:
           if cloud.count(apply_method) != 1:
               raise SystemExit("CloudSyncManager.java: inbox apply method anchor mismatch")
           cloud = cloud.replace(apply_method, worker_method, 1)
+          # Tombstone stale config/draft UUIDs safely; financial rows remain fail-closed.
+          stale_safe_anchor = "if (hasRecordedSafeDelete(db, e.table, e.entityId)) {"
+          if cloud.count(stale_safe_anchor) != 1:
+              raise SystemExit("CloudSyncManager.java: safe stale-row handling anchor mismatch")
+          cloud = cloud.replace(stale_safe_anchor, "if (isSafeBundleDeleteTable(e.table)) {", 1)
           cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
@@ -312,12 +317,12 @@ jobs:
           print("PASS: MainActivity installs sync triggers for shared accounts and preserves local sessions")
 
           # Advance release identity, while preserving all unrelated app metadata.
-          patch_once("app/build.gradle", "versionCode 197", "versionCode 198")
+          patch_once("app/build.gradle", "versionCode 197", "versionCode 199")
           patch_once("app/build.gradle",
-              "versionName '0.22.33-stage125-local-account-sync-isolation'",
+              "versionName '0.22.35-stage127-safe-orphan-outbox'",
               "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
           patch_once("tools/verify_source.py",
-              '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
+              '("versionCode", "199"), ("versionName", "0.22.35-stage127-safe-orphan-outbox")',
               '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
 
           # Keep older test fixtures aligned with the current version only.
@@ -369,6 +374,7 @@ jobs:
           require("isDeviceLocalAccountTable" not in cloud and "disableDeviceLocalAccountSync" not in main, "user records must not be filtered out of cloud sync")
           require("isDeviceLocalTransientTable" not in cloud and "disableDeviceLocalSaleDraftSync" not in main, "drafts must not be filtered out of cloud sync")
           require('applySafeInboxEventsOnWorker' in cloud and 'Darwish-Sync-Inbox-Apply' in cloud, "inbox transaction replay must run on a serialized background worker, not the UI thread")
+          require('if (isSafeBundleDeleteTable(e.table)) {' in cloud, "safe stale settings/draft outbox rows must become tombstones")
           require("shared_dataset_recovery_v2_queued" in cloud and "queueSharedDatasetRecoverySnapshot" in cloud, "legacy rows must be re-published in a versioned atomic recovery bundle")
           for token in ("sync_id_map", "sync_inbox", "sync_conflicts", "sync_outbox"):
               require(token in main, "missing persistent sync table: " + token)
@@ -399,8 +405,8 @@ jobs:
           assert 'downloadPendingPurchaseReceiptPhotos' in CLOUD
           assert 'MAX_SYNC_ASSET_BYTES' in CLOUD
           assert "applicationId 'com.darwish.store'" in GRADLE
-          assert 'versionCode 198' in GRADLE
-          assert "versionName '0.22.34-stage126-device-local-carts-invoice-sync'" in GRADLE
+          assert 'versionCode 199' in GRADLE
+          assert "versionName '0.22.35-stage127-safe-orphan-outbox'" in GRADLE
           assert 'DATABASE_SCHEMA_VERSION=55' in MAIN
           print('PASS: users/permissions and suspended drafts are shared; active sessions remain device-local')
           '''
@@ -412,11 +418,11 @@ jobs:
 
           # Synchronize embedded workflow mirrors and status metadata with Stage126.
           old_release = "0.22.33-stage125-local-account-sync-isolation"
-          new_release = "0.22.34-stage126-device-local-carts-invoice-sync"
+          new_release = "0.22.35-stage127-safe-orphan-outbox"
           old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
-          new_apk_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE"
+          new_apk_artifact = "DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-APK-RELEASE"
           old_lint_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT"
-          new_lint_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-LINT-REPORT"
+          new_lint_artifact = "DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-LINT-REPORT"
           workflow_copies = [Path(".github/workflows") / name for name in ("build.yml", "build-stage123.yml", "build-stage122.yml", "android-apk.yml")]
           workflow_copies += [Path("build.yml")]
           for workflow_copy in workflow_copies:
@@ -435,8 +441,8 @@ jobs:
           status_lines = status.read_text(encoding="utf-8").splitlines()
           if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
               raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
-          status_lines[1] = "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync"
-          status_lines[2] = "versionCode 198"
+          status_lines[1] = "الإصدار: 0.22.35-stage127-safe-orphan-outbox"
+          status_lines[2] = "versionCode 199"
           status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
           print("PASS: updated only current BUILD_STATUS_AR release header; historical archive preserved")
 
@@ -448,12 +454,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.34_STAGE126_DEVICE_LOCAL_CARTS_INVOICE_SYNC_SOURCE_FIXED.zip" .
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.35_STAGE127_SAFE_ORPHAN_OUTBOX_SOURCE_FIXED.zip" .
 
       - name: Upload corrected Stage125 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.34-STAGE126-SOURCE-FIXED
+          name: DARWISH-STORE-0.22.35-STAGE127-SOURCE-FIXED
           path: ${{ github.workspace }}/DARWISH_STORE_0.22.34_STAGE126_DEVICE_LOCAL_CARTS_INVOICE_SYNC_SOURCE_FIXED.zip
           if-no-files-found: error
           retention-days: 14
@@ -495,7 +501,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-LINT-REPORT
+          name: DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -600,7 +606,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='198' versionName='0.22.34-stage126-device-local-carts-invoice-sync'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='199' versionName='0.22.35-stage127-safe-orphan-outbox'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -608,7 +614,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE
+          name: DARWISH-STORE-0.22.35-stage127-safe-orphan-outbox-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
