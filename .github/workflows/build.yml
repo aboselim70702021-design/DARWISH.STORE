@@ -195,24 +195,24 @@ jobs:
               if ("1".equals(readMetadata(db, "shared_dataset_recovery_v2_queued"))) return;
               String bundleId = "shared-dataset-recovery-v2-" + UUID.randomUUID().toString();
               String[] tables = trackedTables();
-              long count = 0L;
-              for (String table : tables) {
-                  if (!tableExists(db, table)) continue;
-                  if (!columnExists(db, table, "sync_uuid"))
-                      throw new IllegalStateException("جدول المزامنة لا يحتوي على هوية ثابتة: " + table);
-                  Cursor missing = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NULL OR TRIM(sync_uuid)=''", null);
-                  long missingCount = missing.moveToFirst() ? missing.getLong(0) : 0L;
-                  missing.close();
-                  if (missingCount > 0L)
-                      throw new IllegalStateException("توجد سجلات بلا UUID في " + table + "؛ لم يتم تجاوزها أو حذفها");
-                  Cursor rows = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NOT NULL", null);
-                  if (rows.moveToFirst()) count += rows.getLong(0);
-                  rows.close();
-              }
-              if (count > 10000L)
-                  throw new IllegalStateException("عدد سجلات الاستعادة " + count + " يتجاوز حد الحزمة الذرية 10000؛ لم يتم تقسيم الفواتير عن اعتمادياتها");
               db.beginTransaction();
               try {
+                  long count = 0L;
+                  for (String table : tables) {
+                      if (!tableExists(db, table)) continue;
+                      if (!columnExists(db, table, "sync_uuid"))
+                          throw new IllegalStateException("جدول المزامنة لا يحتوي على هوية ثابتة: " + table);
+                      Cursor missing = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NULL OR TRIM(sync_uuid)=''", null);
+                      long missingCount = missing.moveToFirst() ? missing.getLong(0) : 0L;
+                      missing.close();
+                      if (missingCount > 0L)
+                          throw new IllegalStateException("توجد سجلات بلا UUID في " + table + "؛ لم يتم تجاوزها أو حذفها");
+                      Cursor rows = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NOT NULL", null);
+                      if (rows.moveToFirst()) count += rows.getLong(0);
+                      rows.close();
+                  }
+                  if (count > 10000L)
+                      throw new IllegalStateException("عدد سجلات الاستعادة " + count + " يتجاوز حد الحزمة الذرية 10000؛ لم يتم تقسيم الفواتير عن اعتمادياتها");
                   if (count > 0L) {
                       for (String table : tables) {
                           if (!tableExists(db, table)) continue;
