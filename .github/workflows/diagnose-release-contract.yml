@@ -24,12 +24,19 @@ jobs:
           test -s "$ZIP"
           mkdir -p /tmp/stage125
           unzip -q "$ZIP" -d /tmp/stage125
-          PROJECT="$(find /tmp/stage125 -type f -path '*/tools/test_release_readiness_stage37.py' -print -quit)"
-          test -n "$PROJECT"
-          ROOT="${PROJECT%/tools/test_release_readiness_stage37.py}"
-          echo "===== TEST FILE: $PROJECT ====="
-          sed -n '1,240p' "$PROJECT"
-          echo "===== RELEASE/STATUS FILE CANDIDATES ====="
-          find "$ROOT" -maxdepth 5 -type f \\( -iname '*status*' -o -iname '*release*' \\) -not -path '*/.gradle/*' -not -path '*/build/*' -print | sort | head -120
-          echo "===== ASSERTION REFERENCES AND MATCHING TEXT ====="
-          grep -RInE 'current release metadata|stage125|0\\.22\\.33|versionCode.?197|release metadata|release status' "$ROOT" --exclude='*.zip' --exclude-dir=.gradle --exclude-dir=build | head -160 || true
+          ROOT="/tmp/stage125/stage124_work"
+          test -f "$ROOT/tools/test_release_readiness_stage37.py"
+          echo "===== BUILD_STATUS_AR.txt ====="
+          cat "$ROOT/BUILD_STATUS_AR.txt"
+          echo "===== EXPECTED RELEASE METADATA MATCHES ====="
+          python3 - "$ROOT/BUILD_STATUS_AR.txt" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=p.read_text(encoding="utf-8")
+          expected=("0.22.33-stage125-local-account-sync-isolation","versionCode 197","schema 55","بحث لحظي في فاتورة البيع","ضغط صور إيصالات المشتريات")
+          for x in expected:
+              print(("FOUND: " if x in s else "MISSING: ")+x)
+          PY
+          echo "===== TEST FILE ASSERTION ====="
+          grep -n -C 2 "current release metadata appears in status" "$ROOT/tools/test_release_readiness_stage37.py"
