@@ -674,7 +674,7 @@ jobs:
                   "  @Override protected void onDestroy(){",
                   "  @Override protected void onStop(){super.onStop();autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();}\n  @Override protected void onDestroy(){",
                   "MainActivity listener lifecycle")
-          destroy_anchor = "onDestroy(){printerActivityDestroyed=true;printerActivityForeground=false;printerReconnectHandler.removeCallbacks(printerReconnectRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);"
+          destroy_anchor = "onDestroy(){printerActivityDestroyed=true;printerActivityForeground=false;printerReconnectHandler.removeCallbacks(printerReconnectRunnable);autoSyncHandler.removeCallbacks(autoSyncRunnable);autoBackupHandler.removeCallbacks(autoBackupRunnable);"
           if main.count(destroy_anchor) != 1:
               raise SystemExit("MainActivity: onDestroy cleanup anchor mismatch")
           main = main.replace(destroy_anchor, destroy_anchor + "autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();", 1)
