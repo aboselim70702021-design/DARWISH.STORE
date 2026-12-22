@@ -86,6 +86,114 @@ jobs:
           print("PASS: changed only snapshotCount local type from int to long")
           PY
 
+      - name: Apply Stage126 device-local carts and invoice parent ordering
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def patch(path, old, new, expected=1):
+              p = Path(path)
+              source = p.read_text(encoding="utf-8")
+              found = source.count(old)
+              if found != expected:
+                  raise SystemExit(f"{path}: expected {expected} occurrences, found {found}; refusing unsafe patch")
+              p.write_text(source.replace(old, new), encoding="utf-8")
+              print(f"PASS: patched {path} ({found} occurrence(s))")
+
+          cloud = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
+          source = cloud.read_text(encoding="utf-8")
+          old = 'for(String table:tables){if(!tableExists(db,table)||!columnExists(db,table,"sync_uuid"))continue;'
+          new = 'for(String table:tables){if(isDeviceLocalTransientTable(table)||!tableExists(db,table)||!columnExists(db,table,"sync_uuid"))continue;'
+          if source.count(old) != 2:
+              raise SystemExit("CloudSyncManager.java: expected two initial-snapshot loops")
+          source = source.replace(old, new)
+
+          anchor = '    /** Local cashier/admin accounts and permission rows must never cross devices. */'
+          helper = '''    /** Sale drafts are transient work-in-progress and remain isolated on each physical device. */
+          private static boolean isDeviceLocalTransientTable(String table) {
+              return "sale_drafts".equals(table) || "sale_draft_lines".equals(table);
+          }
+
+          '''
+          if source.count(anchor) != 1:
+              raise SystemExit("CloudSyncManager.java: transient-table helper anchor mismatch")
+          source = source.replace(anchor, helper + anchor)
+
+          replacements = [
+              ('case "sale_heads": case "purchase_heads": order=15; break; case "purchase_receipt_photos": order=16; break;',
+               'case "sale_heads": case "purchase_heads": order=12; break; case "purchase_receipt_photos": order=16; break;'),
+              ('case "returns": case "purchase_returns": order=11; break;',
+               'case "returns": case "purchase_returns": order=17; break;'),
+              ("WHEN 'sale_heads' THEN 15 WHEN 'purchase_heads' THEN 15",
+               "WHEN 'sale_heads' THEN 12 WHEN 'purchase_heads' THEN 12"),
+              ('                if (isDeviceLocalAccountTable(e.table)) continue;',
+               '                if (isDeviceLocalAccountTable(e.table) || isDeviceLocalTransientTable(e.table)) continue;'),
+              ('"custom_component_versions", "work_shifts", "sale_drafts", "sale_draft_lines", "daily_cash_closures",',
+               '"custom_component_versions", "work_shifts", "daily_cash_closures",')
+          ]
+          for old, new in replacements:
+              if source.count(old) != 1:
+                  raise SystemExit(f"CloudSyncManager.java: expected exactly one ordering/policy anchor: {old}")
+              source = source.replace(old, new)
+
+          old = '''                    if (isDeviceLocalAccountTable(e.table)) {
+                        markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");'''
+          new = '''                    if (isDeviceLocalTransientTable(e.table)) {
+                        markInbox(db, e.eventId, "applied", "تم تجاهل مسودة بيع قديمة؛ سلال البيع محلية ومستقلة لكل جهاز");
+                        db.execSQL("RELEASE SAVEPOINT inbox_event");
+                        applied++;
+                        continue;
+                    }
+                    if (isDeviceLocalAccountTable(e.table)) {
+                        markInbox(db, e.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية");'''
+          if source.count(old) != 1:
+              raise SystemExit("CloudSyncManager.java: standalone draft-event handling anchor mismatch")
+          source = source.replace(old, new)
+          cloud.write_text(source, encoding="utf-8")
+          print("PASS: CloudSyncManager.java invoice parent order and device-local draft handling")
+
+          main = Path("app/src/main/java/com/darwish/store/MainActivity.java")
+          source = main.read_text(encoding="utf-8")
+          patch("app/src/main/java/com/darwish/store/MainActivity.java",
+                'if(hasTable(d,"sync_outbox")&&hasTable(d,"sync_inbox"))disableDeviceLocalAccountSync(d);',
+                'if(hasTable(d,"sync_outbox")&&hasTable(d,"sync_inbox")){disableDeviceLocalAccountSync(d);disableDeviceLocalSaleDraftSync(d);}')
+          source = main.read_text(encoding="utf-8")
+          old = '"sale_drafts","sale_draft_lines",'
+          if source.count(old) != 2:
+              raise SystemExit("MainActivity.java: expected two shared trigger table lists to exclude sale drafts")
+          source = source.replace(old, "")
+          anchor = '    void disableDeviceLocalAccountSync(SQLiteDatabase d){'
+          helper = '''    void disableDeviceLocalSaleDraftSync(SQLiteDatabase d){
+            // Preserve local cart rows and queued bundle events; remove only cloud triggers.
+            for(String table:new String[]{"sale_drafts","sale_draft_lines"}){
+              String prefix="sync_"+table;
+              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_insert");
+              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_update");
+              d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_delete");
+            }
+            if(hasTable(d,"sync_conflicts")){
+              d.execSQL("UPDATE sync_conflicts SET status='resolved',resolved_at=COALESCE(resolved_at,?),resolution_note='مسودات البيع أصبحت محلية ومستقلة لكل جهاز' WHERE status='open' AND entity_type IN ('sale_drafts','sale_draft_lines')",new Object[]{System.currentTimeMillis()});
+            }
+          }
+          '''
+          if source.count(anchor) != 1:
+              raise SystemExit("MainActivity.java: local draft trigger helper anchor mismatch")
+          source = source.replace(anchor, helper + anchor)
+          old = 'for(String table:tracked){if(!hasTable(d,table))continue;String prefix="sync_"+table;d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_insert");d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_update");d.execSQL("DROP TRIGGER IF EXISTS "+prefix+"_delete");ensureSyncTrackedTable(d,table);}'
+          if source.count(old) != 1:
+              raise SystemExit("MainActivity.java: transactional sync schema trigger loop mismatch")
+          source = source.replace(old, old + 'disableDeviceLocalSaleDraftSync(d);')
+          main.write_text(source, encoding="utf-8")
+          print("PASS: MainActivity.java keeps sale drafts local without deleting their rows")
+
+          test = Path("tools/test_stage126_device_local_carts_invoice_parent_order.py")
+          if not test.is_file():
+              raise SystemExit("Stage126 contract test is missing from source archive")
+          PY
+
       - name: Package corrected Stage125 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
