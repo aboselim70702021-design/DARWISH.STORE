@@ -1,0 +1,191 @@
+name: Build Darwish Store 0.22.33-stage125-local-account-sync-isolation
+
+# Release builds are intentionally manual.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Locate Stage125 source project
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_ZIP="DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip"
+          if [[ -s "$GITHUB_WORKSPACE/$SOURCE_ZIP" ]]; then
+            mkdir -p "$GITHUB_WORKSPACE/extracted-source"
+            unzip -q -o "$GITHUB_WORKSPACE/$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
+            SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
+            [[ -n "$SETTINGS" ]] || { echo "Stage125 archive has no settings.gradle" >&2; exit 1; }
+            PROJECT_DIR="$(dirname "$SETTINGS")"
+          elif [[ -f "$GITHUB_WORKSPACE/settings.gradle" && -f "$GITHUB_WORKSPACE/app/build.gradle" ]]; then
+            PROJECT_DIR="$GITHUB_WORKSPACE"
+          else
+            echo "Upload the Stage125 ZIP to the repository root first." >&2
+            exit 1
+          fi
+          test -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/tools/test_stage89_return_aware_android_cancel_source.py"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python for source tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Verify source contracts
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_source.py
+          shopt -s nullglob
+          TESTS=(tools/test_*.py)
+          [[ ${#TESTS[@]} -gt 0 ]] || { echo "No source tests found." >&2; exit 1; }
+          for TEST_FILE in "${TESTS[@]}"; do
+            echo "===== ${TEST_FILE} ====="
+            timeout 120s python3 "${TEST_FILE}"
+          done
+          python3 -m py_compile tools/*.py
+
+      - name: Clean and run unit tests
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest
+
+      - name: Run Android Lint
+        id: lint
+        continue-on-error: true
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace lintRelease
+
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT
+          path: |
+            ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
+            ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop if Android Lint found errors
+        if: steps.lint.outcome == 'failure'
+        run: exit 1
+
+      - name: Validate protected release signing key
+        id: signing
+        if: steps.lint.outcome == 'success'
+        shell: bash
+        env:
+          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          [[ -n "${DARWISH_SIGNING_BUNDLE:-}" ]] || { echo "Missing repository secret DARWISH_SIGNING_BUNDLE" >&2; exit 1; }
+          declare -A signing=()
+          while IFS= read -r line || [[ -n "$line" ]]; do
+            line="${line%$'\r'}"
+            [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+            if [[ "$line" =~ ^[[:space:]]*([A-Z0-9_]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
+              key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
+              value="${value%\"}"; value="${value#\"}"
+              value="${value%\'}"; value="${value#\'}"
+              signing["$key"]="$value"
+            fi
+          done <<< "$DARWISH_SIGNING_BUNDLE"
+          required=(DARWISH_KEYSTORE_BASE64 DARWISH_RELEASE_STORE_PASSWORD DARWISH_RELEASE_KEY_ALIAS DARWISH_RELEASE_KEY_PASSWORD)
+          for name in "${required[@]}"; do
+            [[ -n "${signing[$name]:-}" ]] || { echo "Secret bundle missing ${name}" >&2; exit 1; }
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/darwish-release-signing.jks"
+          printf '%s' "${signing[DARWISH_KEYSTORE_BASE64]}" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          keytool -list -keystore "$KEYSTORE_PATH" -storepass "${signing[DARWISH_RELEASE_STORE_PASSWORD]}" -alias "${signing[DARWISH_RELEASE_KEY_ALIAS]}" >/dev/null
+          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+          {
+            echo 'store_password<<DARWISH_EOF'
+            printf '%s\n' "${signing[DARWISH_RELEASE_STORE_PASSWORD]}"
+            echo 'DARWISH_EOF'
+            echo 'key_alias<<DARWISH_EOF'
+            printf '%s\n' "${signing[DARWISH_RELEASE_KEY_ALIAS]}"
+            echo 'DARWISH_EOF'
+            echo 'key_password<<DARWISH_EOF'
+            printf '%s\n' "${signing[DARWISH_RELEASE_KEY_PASSWORD]}"
+            echo 'DARWISH_EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build signed release APK
+        if: steps.lint.outcome == 'success'
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        env:
+          DARWISH_RELEASE_STORE_FILE: ${{ steps.signing.outputs.keystore_path }}
+          DARWISH_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          DARWISH_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          DARWISH_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        run: gradle --no-daemon --stacktrace assembleRelease
+
+      - name: Verify release APK and checksum
+        id: verify
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='197' versionName='0.22.33-stage125-local-account-sync-isolation'"
+          sha256sum "$APK" | tee app-release.apk.sha256
+          echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
+          echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE
+          path: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.checksum_path }}
+          if-no-files-found: error
+          retention-days: 14
