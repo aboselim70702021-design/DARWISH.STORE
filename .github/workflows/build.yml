@@ -208,6 +208,14 @@ jobs:
               if updated != text:
                   test.write_text(updated, encoding="utf-8")
           print("PASS: advanced stale current-release test literals to Stage126; historical status files unchanged")
+          status = Path("BUILD_STATUS_AR.txt")
+          status_text = status.read_text(encoding="utf-8")
+          status_old = "الإصدار: 0.22.33-stage125-local-account-sync-isolation\\nversionCode 197"
+          status_new = "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync\\nversionCode 198"
+          if status_text.count(status_old) != 1:
+              raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
+          status.write_text(status_text.replace(status_old, status_new), encoding="utf-8")
+          print("PASS: updated only current BUILD_STATUS_AR release header; historical archive references preserved")
 
           # The patch assertions above are the Stage126 source-contract checks.
           PY
