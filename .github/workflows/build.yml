@@ -132,7 +132,7 @@ jobs:
               ('                if (isDeviceLocalAccountTable(e.table)) continue;',
                '                if (isDeviceLocalAccountTable(e.table) || isDeviceLocalTransientTable(e.table)) continue;'),
               ('"custom_component_versions", "work_shifts", "sale_drafts", "sale_draft_lines", "daily_cash_closures",',
-               '"custom_component_versions", "work_shifts", "daily_cash_closures",')
+               '"custom_component_versions", "work_shifts", "sale_draft_lines", "daily_cash_closures",')
           ]
           for old, new in replacements:
               if source.count(old) != 1:
