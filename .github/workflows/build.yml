@@ -68,6 +68,24 @@ jobs:
           test -f "$PROJECT_DIR/tools/test_stage89_return_aware_android_cancel_source.py"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
+      - name: Repair Stage125 snapshot lambda line break
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
+          content = source.read_text(encoding="utf-8")
+          broken = "final int snapshotCount = count;\\\\n                ref.set"
+          fixed = "final int snapshotCount = count;\\n                ref.set"
+          matches = content.count(broken)
+          if matches != 1:
+              raise SystemExit(f"Expected exactly one malformed Stage125 line break, found {matches}")
+          source.write_text(content.replace(broken, fixed, 1), encoding="utf-8")
+          print("PASS: repaired the single malformed snapshot lambda line break")
+          PY
+
       - name: Set up Python for source tests
         uses: actions/setup-python@v5
         with:
