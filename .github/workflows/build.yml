@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.33-stage125-local-account-sync-isolation
+name: Build Darwish Store 0.22.34-stage126-device-local-carts-invoice-sync
 
 # Release builds are intentionally manual.
 on:
@@ -189,6 +189,13 @@ jobs:
           main.write_text(source, encoding="utf-8")
           print("PASS: MainActivity.java keeps sale drafts local without deleting their rows")
 
+          patch("app/build.gradle",
+                "versionCode 197",
+                "versionCode 198")
+          patch("app/build.gradle",
+                "versionName '0.22.33-stage125-local-account-sync-isolation'",
+                "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
+
           # The patch assertions above are the Stage126 source-contract checks.
           PY
 
@@ -197,12 +204,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE_FIXED.zip" .
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.34_STAGE126_DEVICE_LOCAL_CARTS_INVOICE_SYNC_SOURCE_FIXED.zip" .
 
       - name: Upload corrected Stage125 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.33-STAGE125-SOURCE-FIXED
+          name: DARWISH-STORE-0.22.34-STAGE126-SOURCE-FIXED
           path: ${{ github.workspace }}/DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE_FIXED.zip
           if-no-files-found: error
           retention-days: 14
@@ -244,7 +251,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-LINT-REPORT
+          name: DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -349,7 +356,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='197' versionName='0.22.33-stage125-local-account-sync-isolation'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='198' versionName='0.22.34-stage126-device-local-carts-invoice-sync'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -357,7 +364,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE
+          name: DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
