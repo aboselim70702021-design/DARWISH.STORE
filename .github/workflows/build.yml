@@ -77,8 +77,8 @@ jobs:
           from pathlib import Path
           source = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
           content = source.read_text(encoding="utf-8")
-          broken = "final int snapshotCount = count;\\\\n                ref.set"
-          fixed = "final int snapshotCount = count;\\n                ref.set"
+          broken = "final int snapshotCount = count;" + chr(92) + "n                ref.set"
+          fixed = "final int snapshotCount = count;" + chr(10) + "                ref.set"
           matches = content.count(broken)
           if matches != 1:
               raise SystemExit(f"Expected exactly one malformed Stage125 line break, found {matches}")
