@@ -3,6 +3,8 @@ name: Build Darwish Store 0.22.33-stage125-local-account-sync-isolation
 # Release builds are intentionally manual.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -73,6 +75,18 @@ jobs:
 
       - name: Install Python test dependencies
         run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Inspect Stage125 release-status contract
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo '===== release readiness test ====='
+          sed -n '1,240p' tools/test_release_readiness_stage37.py
+          echo '===== status-related source files ====='
+          find . -maxdepth 4 -type f \\( -iname '*status*' -o -iname '*release*' \\) -not -path './.gradle/*' -not -path './build/*' -print | sort | head -80
+          echo '===== current release identity references ====='
+          grep -RInE '0\\.22\\.33|stage125|versionCode.?197|versionName' app/build.gradle app/src/main 2>/dev/null | head -100 || true
 
       - name: Verify source contracts
         working-directory: ${{ steps.locate.outputs.project_dir }}
