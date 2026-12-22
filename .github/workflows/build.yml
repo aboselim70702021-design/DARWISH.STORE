@@ -679,7 +679,17 @@ jobs:
               raise SystemExit("MainActivity: onDestroy cleanup anchor mismatch")
           main = main.replace(destroy_anchor, destroy_anchor + "autoSyncHandler.removeCallbacks(autoSyncOutboxWatchRunnable);CloudSyncManager.stopRealtimeSyncListener();", 1)
           main_path.write_text(main, encoding="utf-8")
-          
+
+          # Keep session invalidation assertions aligned with the coalescing completion method.
+          session_test_path = Path("tools/test_session_lifecycle_guard.py")
+          session_test_source = session_test_path.read_text(encoding="utf-8")
+          old_session_guard = "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){autoSyncInProgress=false;if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}"
+          new_session_guard = "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){finishAutomaticCloudSync();if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}"
+          session_guard_count = session_test_source.count(old_session_guard)
+          if session_guard_count != 2:
+              raise SystemExit(f"session lifecycle test guard count mismatch: {session_guard_count}")
+          session_test_path.write_text(session_test_source.replace(old_session_guard, new_session_guard), encoding="utf-8")
+
           # Stage128 release identity and matching source contracts.
           old_stage_name = "0.22.35-stage" + "127-safe-orphan-outbox"
           target_stage_name = "0.22.36-stage128-realtime-cloud-sync"
