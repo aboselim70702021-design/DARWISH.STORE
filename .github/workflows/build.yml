@@ -154,41 +154,74 @@ jobs:
         if: steps.lint.outcome == 'success'
         shell: bash
         env:
-          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
+          DARWISH_SIGNING_BUNDLE: \${{ secrets.DARWISH_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          [[ -n "${DARWISH_SIGNING_BUNDLE:-}" ]] || { echo "Missing repository secret DARWISH_KEYSTORE_BASE64 (mapped to the signing bundle)" >&2; exit 1; }
-          declare -A signing=()
-          while IFS= read -r line || [[ -n "$line" ]]; do
-            line="${line%$'\r'}"
-            [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
-            if [[ "$line" =~ ^[[:space:]]*([A-Z0-9_]+)[[:space:]]*=[[:space:]]*(.*)$ ]]; then
-              key="${BASH_REMATCH[1]}"; value="${BASH_REMATCH[2]}"
-              value="${value%\"}"; value="${value#\"}"
-              value="${value%\'}"; value="${value#\'}"
-              signing["$key"]="$value"
-            fi
-          done <<< "$DARWISH_SIGNING_BUNDLE"
-          required=(DARWISH_KEYSTORE_BASE64 DARWISH_RELEASE_STORE_PASSWORD DARWISH_RELEASE_KEY_ALIAS DARWISH_RELEASE_KEY_PASSWORD)
-          for name in "${required[@]}"; do
-            [[ -n "${signing[$name]:-}" ]] || { echo "Secret bundle missing ${name}" >&2; exit 1; }
-          done
-          KEYSTORE_PATH="$RUNNER_TEMP/darwish-release-signing.jks"
-          printf '%s' "${signing[DARWISH_KEYSTORE_BASE64]}" | base64 --decode > "$KEYSTORE_PATH"
-          test -s "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" -storepass "${signing[DARWISH_RELEASE_STORE_PASSWORD]}" -alias "${signing[DARWISH_RELEASE_KEY_ALIAS]}" >/dev/null
-          echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
-          {
-            echo 'store_password<<DARWISH_EOF'
-            printf '%s\n' "${signing[DARWISH_RELEASE_STORE_PASSWORD]}"
-            echo 'DARWISH_EOF'
-            echo 'key_alias<<DARWISH_EOF'
-            printf '%s\n' "${signing[DARWISH_RELEASE_KEY_ALIAS]}"
-            echo 'DARWISH_EOF'
-            echo 'key_password<<DARWISH_EOF'
-            printf '%s\n' "${signing[DARWISH_RELEASE_KEY_PASSWORD]}"
-            echo 'DARWISH_EOF'
-          } >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          raw = os.environ.get("DARWISH_SIGNING_BUNDLE", "").strip()
+          if not raw:
+              raise SystemExit("Missing repository secret DARWISH_KEYSTORE_BASE64.")
+
+          try:
+              bundle_bytes = base64.b64decode(raw, validate=True)
+              bundle = json.loads(bundle_bytes.decode("utf-8"))
+          except Exception:
+              raise SystemExit("Signing secret must be a Base64-encoded JSON bundle.") from None
+
+          fields = {
+              "keystore_base64": "DARWISH_KEYSTORE_BASE64",
+              "store_password": "DARWISH_RELEASE_STORE_PASSWORD",
+              "key_alias": "DARWISH_RELEASE_KEY_ALIAS",
+              "key_password": "DARWISH_RELEASE_KEY_PASSWORD",
+          }
+          values = {}
+          for field, label in fields.items():
+              value = bundle.get(field)
+              if not isinstance(value, str) or not value:
+                  raise SystemExit(f"Signing bundle is missing required field: {field}.")
+              if "\n" in value or "\r" in value:
+                  raise SystemExit(f"Signing bundle field {field} must be a single line.")
+              values[field] = value
+              print(f"::add-mask::{value}")
+
+          try:
+              keystore = base64.b64decode(values["keystore_base64"], validate=True)
+          except Exception:
+              raise SystemExit("The keystore_base64 field is not valid Base64.") from None
+          if not keystore:
+              raise SystemExit("Decoded keystore is empty.")
+
+          keystore_path = Path(os.environ["RUNNER_TEMP"]) / "darwish-release-signing.jks"
+          keystore_path.write_bytes(keystore)
+          check = subprocess.run(
+              ["keytool", "-list", "-keystore", str(keystore_path),
+               "-storepass", values["store_password"], "-alias", values["key_alias"]],
+              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+          )
+          if check.returncode != 0:
+              keystore_path.unlink(missing_ok=True)
+              raise SystemExit("The signing keystore/password/alias validation failed.")
+
+          output = Path(os.environ["GITHUB_OUTPUT"])
+          with output.open("a", encoding="utf-8") as stream:
+              stream.write(f"keystore_path={keystore_path}\n")
+              for output_name, field in (
+                  ("store_password", "store_password"),
+                  ("key_alias", "key_alias"),
+                  ("key_password", "key_password"),
+              ):
+                  delimiter = "DARWISH_SIGNING_VALUE_END"
+                  stream.write(f"{output_name}<<{delimiter}\n")
+                  stream.write(values[field] + "\n")
+                  stream.write(f"{delimiter}\n")
+          print("PASS: decoded the single Base64 JSON signing secret and validated the release key.")
+          PY
 
       - name: Build signed release APK
         if: steps.lint.outcome == 'success'
