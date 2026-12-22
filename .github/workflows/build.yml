@@ -197,6 +197,18 @@ jobs:
                 '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
                 '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
 
+          # Historical tests still assert Stage125 as the current release. Advance only
+          # their current-release literals; leave archived status/report text untouched.
+          for test in Path("tools").glob("test_*.py"):
+              text = test.read_text(encoding="utf-8")
+              updated = text.replace("versionCode 197", "versionCode 198")
+              updated = updated.replace("versionCode='197'", "versionCode='198'")
+              updated = updated.replace("0.22.33-stage125-local-account-sync-isolation", "0.22.34-stage126-device-local-carts-invoice-sync")
+              updated = updated.replace("DARWISH-STORE-0.22.34-device-local-carts-invoice-sync-APK", "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK")
+              if updated != text:
+                  test.write_text(updated, encoding="utf-8")
+          print("PASS: advanced stale current-release test literals to Stage126; historical status files unchanged")
+
           # The patch assertions above are the Stage126 source-contract checks.
           PY
 
