@@ -183,7 +183,71 @@ jobs:
               if cloud.count(old) != 1:
                   raise SystemExit(f"CloudSyncManager.java: invoice-order anchor mismatch: {old}")
               cloud = cloud.replace(old, new)
-          cloud_path.write_text(cloud, encoding="utf-8")
+          # A versioned repair snapshot re-publishes current rows from the original
+          # cloud-seeding device. It does not reset cursors or remove legacy events.
+          recovery_method = '''    /** One-time full-dataset recovery for legacy rows previously sent outside atomic bundles. */
+          private static void queueSharedDatasetRecoverySnapshot(SQLiteDatabase db, String device) {
+              if (!"1".equals(readMetadata(db, "initial_snapshot_queued"))) return;
+              if (readMetadata(db, "initial_snapshot_source").trim().isEmpty()) return;
+              if ("1".equals(readMetadata(db, "shared_dataset_recovery_v2_queued"))) return;
+              String bundleId = "shared-dataset-recovery-v2-" + UUID.randomUUID().toString();
+              String[] tables = trackedTables();
+              long count = 0L;
+              for (String table : tables) {
+                  if (!tableExists(db, table)) continue;
+                  if (!columnExists(db, table, "sync_uuid"))
+                      throw new IllegalStateException("جدول المزامنة لا يحتوي على هوية ثابتة: " + table);
+                  Cursor missing = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NULL OR TRIM(sync_uuid)=''", null);
+                  long missingCount = missing.moveToFirst() ? missing.getLong(0) : 0L;
+                  missing.close();
+                  if (missingCount > 0L)
+                      throw new IllegalStateException("توجد سجلات بلا UUID في " + table + "؛ لم يتم تجاوزها أو حذفها");
+                  Cursor rows = db.rawQuery("SELECT COUNT(*) FROM " + table + " WHERE sync_uuid IS NOT NULL", null);
+                  if (rows.moveToFirst()) count += rows.getLong(0);
+                  rows.close();
+              }
+              if (count > 10000L)
+                  throw new IllegalStateException("عدد سجلات الاستعادة " + count + " يتجاوز حد الحزمة الذرية 10000؛ لم يتم تقسيم الفواتير عن اعتمادياتها");
+              db.beginTransaction();
+              try {
+                  if (count > 0L) {
+                      for (String table : tables) {
+                          if (!tableExists(db, table)) continue;
+                          db.execSQL("INSERT INTO sync_outbox(operation_uuid,entity_type,entity_id,operation,source_device_id,status,attempt_count,created_at,bundle_id,bundle_event_count) " +
+                              "SELECT lower(hex(randomblob(16))),?,sync_uuid,'upsert',?,'pending',0,CAST(strftime('%s','now') AS INTEGER)*1000,?,? FROM " + table + " WHERE sync_uuid IS NOT NULL",
+                              new Object[]{table, device, bundleId, count});
+                      }
+                  }
+                  putMetadata(db, "shared_dataset_recovery_v2_bundle", bundleId);
+                  putMetadata(db, "shared_dataset_recovery_v2_queued", "1");
+                  db.setTransactionSuccessful();
+              } finally { db.endTransaction(); }
+          }
+
+          '''
+          recovery_anchor = "    private static void syncPendingChangesEvents(Context context, SQLiteDatabase db, Callback callback) {"
+          if cloud.count(recovery_anchor) != 1:
+              raise SystemExit("CloudSyncManager.java: recovery snapshot insertion anchor mismatch")
+          cloud = cloud.replace(recovery_anchor, recovery_method + recovery_anchor)
+          cloud = cloud.replace(
+              "        final List<PendingEvent> events = new ArrayList<>();",
+              '''        try {
+              queueSharedDatasetRecoverySnapshot(db, deviceId(context));
+          } catch (Exception recoveryError) {
+              callback.onComplete(false, "تعذر تجهيز استعادة بيانات المحل كاملة؛ لم يتم حذف أو تجاوز أي سجل: " + safe(recoveryError.getMessage()));
+              return;
+          }
+          final List<PendingEvent> events = new ArrayList<>();''',
+              1
+          )
+          if "queueSharedDatasetRecoverySnapshot(db, deviceId(context));" not in cloud:
+              raise SystemExit("CloudSyncManager.java: recovery snapshot call was not added")
+          bundle_user_order = 'case "settings": order=0; break; case "categories": order=1; break;'
+          bundle_user_order_new = 'case "settings": order=0; break; case "users": order=1; break; case "categories": order=1; break; case "user_permissions": order=2; break;'
+          if cloud.count(bundle_user_order) != 1:
+              raise SystemExit("CloudSyncManager.java: bundle user ordering anchor mismatch")
+          cloud = cloud.replace(bundle_user_order, bundle_user_order_new, 1)
+                    cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
           main_path = Path("app/src/main/java/com/darwish/store/MainActivity.java")
@@ -291,6 +355,7 @@ jobs:
           require("sync_metadata" not in tracked_names, "per-device sync cursors and metadata must remain local")
           require("isDeviceLocalAccountTable" not in cloud and "disableDeviceLocalAccountSync" not in main, "user records must not be filtered out of cloud sync")
           require("isDeviceLocalTransientTable" not in cloud and "disableDeviceLocalSaleDraftSync" not in main, "drafts must not be filtered out of cloud sync")
+          require("shared_dataset_recovery_v2_queued" in cloud and "queueSharedDatasetRecoverySnapshot" in cloud, "legacy rows must be re-published in a versioned atomic recovery bundle")
           for token in ("sync_id_map", "sync_inbox", "sync_conflicts", "sync_outbox"):
               require(token in main, "missing persistent sync table: " + token)
           print("PASS: shared shop data, users, permissions, drafts and atomic financial dependencies")
@@ -309,6 +374,8 @@ jobs:
           assert 'disableDeviceLocalAccountSync' not in MAIN
           assert 'isDeviceLocalAccountTable' not in CLOUD
           assert 'isDeviceLocalTransientTable' not in CLOUD
+          assert 'shared_dataset_recovery_v2_queued' in CLOUD
+          assert 'queueSharedDatasetRecoverySnapshot' in CLOUD
           assert 'CREATE TABLE users' in MAIN and 'CREATE TABLE IF NOT EXISTS user_permissions' in MAIN
           assert '"users"' in MAIN and '"user_permissions"' in MAIN
           assert '"login_sessions"' not in tracked
