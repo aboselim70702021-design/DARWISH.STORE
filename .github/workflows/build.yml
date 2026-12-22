@@ -119,9 +119,10 @@ jobs:
           if removed != 1:
               raise SystemExit(f"CloudSyncManager.java: expected one obsolete local-account helper, removed {removed}")
 
-          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
-              '"chart_accounts","sync_assets"};',
-              '"chart_accounts","sync_assets","users","user_permissions"};')
+          tracked_anchor = '"chart_accounts","sync_assets"};'
+          if cloud.count(tracked_anchor) != 1:
+              raise SystemExit("CloudSyncManager.java: trackedTables account insertion anchor mismatch")
+          cloud = cloud.replace(tracked_anchor, '"chart_accounts","sync_assets","users","user_permissions"};', 1)
 
           # Remove all account-only skips. These records now travel through the
           # same stable-UUID event path as other shared shop records.
@@ -140,9 +141,11 @@ jobs:
           if removed != 1:
               raise SystemExit(f"CloudSyncManager.java: expected one legacy account-event discard branch, removed {removed}")
 
-          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
-              "private static boolean isTrackedTable(String table) { return isDeviceLocalAccountTable(table) || Arrays.asList(trackedTables()).contains(table); }",
-              "private static boolean isTrackedTable(String table) { return Arrays.asList(trackedTables()).contains(table); }")
+          old_is_tracked = "private static boolean isTrackedTable(String table) { return isDeviceLocalAccountTable(table) || Arrays.asList(trackedTables()).contains(table); }"
+          new_is_tracked = "private static boolean isTrackedTable(String table) { return Arrays.asList(trackedTables()).contains(table); }"
+          if cloud.count(old_is_tracked) != 1:
+              raise SystemExit("CloudSyncManager.java: isTrackedTable account-policy anchor mismatch")
+          cloud = cloud.replace(old_is_tracked, new_is_tracked, 1)
 
           # Keep sale_drafts as a standalone-safe header (hold/resume/status changes
           # need it); sale_draft_lines are imported only in their atomic draft bundle.
