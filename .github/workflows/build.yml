@@ -255,6 +255,19 @@ jobs:
           if cloud.count(apply_method) != 1:
               raise SystemExit("CloudSyncManager.java: inbox apply method anchor mismatch")
           cloud = cloud.replace(apply_method, worker_method, 1)
+          bootstrap_claim_anchor = "transaction.update(ref,claim);return true;"
+          bootstrap_claim_replacement = '''if(snapshot.exists()){transaction.update(ref,claim);}
+              else {
+                  claim.put("ownerUid",currentUid());
+                  claim.put("name","Darwish Store");
+                  claim.put("createdAt",com.google.firebase.firestore.FieldValue.serverTimestamp());
+                  claim.put("schemaVersion",1);
+                  transaction.set(ref,claim,SetOptions.merge());
+              }
+              return true;'''
+          if cloud.count(bootstrap_claim_anchor) != 1:
+              raise SystemExit("CloudSyncManager: initial snapshot owner recovery anchor mismatch")
+          cloud = cloud.replace(bootstrap_claim_anchor, bootstrap_claim_replacement, 1)
           cloud_path.write_text(cloud, encoding="utf-8")
           print("PASS: CloudSyncManager now syncs users, permissions, suspended-sale heads, and complete draft bundles")
 
@@ -734,6 +747,7 @@ jobs:
           require("postDelayed(autoSyncRunnable,15000L)" in MAIN,"15-second schedule remains only as retry fallback")
           require("fetchInboxPageAccumulated" in CLOUD and "snapshot.size() == 250" in CLOUD,"inbox pages must drain in one triggered cycle")
           require("whereEqualTo(\"bundleId\",declaredBundle)" in CLOUD,"bootstrap must verify its declared cloud bundle")
+          require("if(snapshot.exists()){transaction.update(ref,claim);}" in CLOUD and 'claim.put("ownerUid",currentUid())' in CLOUD,"missing shop root can be recreated only under the authenticated owner")
           require('age>30L*60L*1000L' in CLOUD,"incomplete queued bootstrap must have a safe 30-minute upload window")
           require('initialSnapshotState","idle"' in CLOUD and "declared_initial_snapshot_bundle_missing_repaired" in CLOUD,"missing cloud snapshot marker must be repaired without deleting events")
           require("stopRealtimeSyncListener();\n        if (auth != null) auth.signOut();" in CLOUD,"Firebase sign-out must release the listener")
