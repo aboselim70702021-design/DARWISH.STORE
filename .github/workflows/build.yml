@@ -391,6 +391,10 @@ jobs:
           print('PASS: users/permissions and suspended drafts are shared; active sessions remain device-local')
           '''
           Path("tools/test_stage125_local_account_sync_isolation.py").write_text(account_test, encoding="utf-8")
+          patch_once("tools/test_daily_cash_closure_sync.py",
+              'require(\'"sale_draft_lines", "daily_cash_closures"\' in SYNC,',
+              'require(\'"sale_drafts", "daily_cash_closures"\' in SYNC,')
+
 
           # Synchronize embedded workflow mirrors and status metadata with Stage126.
           old_release = "0.22.33-stage125-local-account-sync-isolation"
