@@ -125,10 +125,11 @@ jobs:
 
           # Remove all account-only skips. These records now travel through the
           # same stable-UUID event path as other shared shop records.
-          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
-              "if (isDeviceLocalAccountTable(e.table)) continue;", "")
-          patch_once("app/src/main/java/com/darwish/store/CloudSyncManager.java",
-              "if (isDeviceLocalAccountTable(e.table)) continue;", "")
+          old_account_skip = "if (isDeviceLocalAccountTable(e.table)) continue;"
+          skip_count = cloud.count(old_account_skip)
+          if skip_count != 2:
+              raise SystemExit(f"CloudSyncManager.java: expected two obsolete account-skip branches, found {skip_count}")
+          cloud = cloud.replace(old_account_skip, "")
           account_inbox = re.compile(
               r'\s*if \(isDeviceLocalAccountTable\(e\.table\)\) \{\s*'
               r'markInbox\(db, e\.eventId, "applied", "تم تجاهل سجل مستخدم/صلاحية قديم؛ حسابات الجهاز محلية"\);\s*'
