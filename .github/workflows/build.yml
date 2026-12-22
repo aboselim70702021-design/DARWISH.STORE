@@ -677,39 +677,32 @@ jobs:
           main_path.write_text(main, encoding="utf-8")
           
           # Stage128 release identity and matching source contracts.
+          old_stage_name = "0.22.35-stage" + "127-safe-orphan-outbox"
+          target_stage_name = "0.22.36-stage128-realtime-cloud-sync"
           build = ROOT / "app/build.gradle"
-          s = build.read_text(encoding="utf-8")
-          s = once(s, "versionCode 199", "versionCode 200", "versionCode")
-          s = once(s, "versionName '0.22.36-stage128-realtime-cloud-sync'", "versionName '0.22.36-stage128-realtime-cloud-sync'", "versionName")
-          build.write_text(s, encoding="utf-8")
+          source_build = build.read_text(encoding="utf-8")
+          source_build = once(source_build, "versionCode 199", "versionCode 200", "versionCode")
+          source_build = once(source_build, "versionName '" + old_stage_name + "'", "versionName '" + target_stage_name + "'", "versionName")
+          build.write_text(source_build, encoding="utf-8")
           verify = ROOT / "tools/verify_source.py"
-          s = verify.read_text(encoding="utf-8")
-          s = once(s, '("versionCode", "199"), ("versionName", "0.22.36-stage128-realtime-cloud-sync")',
-                   '("versionCode", "200"), ("versionName", "0.22.36-stage128-realtime-cloud-sync")',
-                   "verify_source release identity")
-          verify.write_text(s, encoding="utf-8")
-          
+          source_verify = verify.read_text(encoding="utf-8")
+          old_verify = '("versionCode", "199"), ("versionName", "' + old_stage_name + '")'
+          new_verify = '("versionCode", "200"), ("versionName", "' + target_stage_name + '")'
+          source_verify = once(source_verify, old_verify, new_verify, "verify_source release identity")
+          verify.write_text(source_verify, encoding="utf-8")
+
           for workflow in list((ROOT / ".github/workflows").glob("*.yml")) + [ROOT / "build.yml"]:
               if not workflow.exists(): continue
-              text = workflow.read_text(encoding="utf-8")
-              text = text.replace("0.22.36-stage128-realtime-cloud-sync", "0.22.36-stage128-realtime-cloud-sync")
-              text = text.replace("versionCode='200'", "versionCode='200'")
-              text = text.replace("versionCode 199", "versionCode 200")
-              workflow.write_text(text, encoding="utf-8")
+              workflow_text = workflow.read_text(encoding="utf-8")
+              workflow_text = workflow_text.replace(old_stage_name, target_stage_name)
+              workflow_text = workflow_text.replace("versionCode='199'", "versionCode='200'")
+              workflow_text = workflow_text.replace("versionCode 199", "versionCode 200")
+              workflow.write_text(workflow_text, encoding="utf-8")
           for test in (ROOT / "tools").glob("test_*.py"):
-              text = test.read_text(encoding="utf-8")
-              text = text.replace("versionCode 199", "versionCode 200").replace("versionCode='200'", "versionCode='200'")
-              text = text.replace("0.22.36-stage128-realtime-cloud-sync", "0.22.36-stage128-realtime-cloud-sync")
-              test.write_text(text, encoding="utf-8")
-          
-          session_test = ROOT / "tools/test_session_lifecycle_guard.py"
-          if session_test.exists():
-              text = session_test.read_text(encoding="utf-8")
-              text = text.replace(
-                  "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){autoSyncInProgress=false;if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}",
-                  "if(currentUser.isEmpty()||!isAuthenticatedSearchSession()){finishAutomaticCloudSync();if(!currentUser.isEmpty())invalidateAuthenticatedSession();return;}")
-              session_test.write_text(text, encoding="utf-8")
-          
+              test_text = test.read_text(encoding="utf-8")
+              test_text = test_text.replace("versionCode 199", "versionCode 200").replace("versionCode='199'", "versionCode='200'")
+              test_text = test_text.replace(old_stage_name, target_stage_name)
+              test.write_text(test_text, encoding="utf-8")
           realtime_test = r'''#!/usr/bin/env python3
           """Contracts for event-driven bidirectional sync and safe bootstrap repair."""
           from pathlib import Path
