@@ -1,17 +1,18 @@
 name: Temporary Stage125 release contract diagnosis
 
 on:
+  push:
+    branches: [main]
   workflow_run:
     workflows: ["Build Darwish Store 0.22.33-stage125-local-account-sync-isolation"]
     types: [completed]
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   repair:
-    if: github.event.workflow_run.head_branch == 'main'
+    if: github.ref == 'refs/heads/main' || github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout current repository
@@ -19,7 +20,7 @@ jobs:
         with:
           ref: main
 
-      - name: Repair only verified Stage125 source issues
+      - name: Repair missing Stage125 Java import only
         id: patch
         shell: bash
         run: |
@@ -31,69 +32,36 @@ jobs:
 
           archive = Path("DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip")
           temp = archive.with_suffix(".patched.zip")
-          expected = ("بحث لحظي في فاتورة البيع", "ضغط صور إيصالات المشتريات")
-          changed = False
-
           with ZipFile(archive, "r") as src:
               names = src.namelist()
-              status_name = next(n for n in names if n.endswith("/BUILD_STATUS_AR.txt"))
               java_name = next(n for n in names if n.endswith("/app/src/main/java/com/darwish/store/CloudSyncManager.java"))
-              status = src.read(status_name).decode("utf-8-sig")
               java = src.read(java_name).decode("utf-8-sig")
-
-              missing = [item for item in expected if item not in status]
-              if missing:
-                  additions = [
-                      "",
-                      "توثيق ميزات الإصدار الحالية:",
-                      "- بحث لحظي في فاتورة البيع: البحث الفوري داخل فاتورة البيع.",
-                      "- ضغط صور إيصالات المشتريات: استمرار ضغط الصور قبل مزامنتها عبر Firebase Storage.",
-                  ]
-                  status = status.rstrip() + "\n" + "\n".join(additions) + "\n"
-                  changed = True
-
-              if "import java.util.LinkedHashMap;" not in java:
-                  lines = java.splitlines(keepends=True)
-                  imports = [i for i, line in enumerate(lines) if line.startswith("import ")]
-                  if not imports:
-                      raise SystemExit("CloudSyncManager.java has no import block; refusing an unsafe edit.")
-                  lines.insert(imports[-1] + 1, "import java.util.LinkedHashMap;\n")
-                  java = "".join(lines)
-                  changed = True
-
-              if changed:
-                  with ZipFile(temp, "w", ZIP_DEFLATED) as dst:
-                      for info in src.infolist():
-                          if info.filename == status_name:
-                              data = status.encode("utf-8")
-                          elif info.filename == java_name:
-                              data = java.encode("utf-8")
-                          else:
-                              data = src.read(info.filename)
-                          dst.writestr(info, data)
-
-          if changed:
-              os.replace(temp, archive)
-              print("Applied the minimal release-status/import corrections only.")
-          else:
-              print("Both release-status metadata and LinkedHashMap import are already correct.")
-
+              if "import java.util.LinkedHashMap;" in java:
+                  print("LinkedHashMap import already exists; no source change needed.")
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+                      out.write("changed=false\n")
+                  raise SystemExit(0)
+              package_line = next((line for line in java.splitlines() if line.startswith("package ")), None)
+              if not package_line:
+                  raise SystemExit("CloudSyncManager.java package declaration not found")
+              java = java.replace(package_line, package_line + "\n\nimport java.util.LinkedHashMap;", 1)
+              with ZipFile(temp, "w", ZIP_DEFLATED) as dst:
+                  for info in src.infolist():
+                      data = java.encode("utf-8") if info.filename == java_name else src.read(info.filename)
+                      dst.writestr(info, data)
+          os.replace(temp, archive)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("changed=" + ("true" if changed else "false") + "\n")
+              out.write("changed=true\n")
+          print("Added only java.util.LinkedHashMap import to CloudSyncManager.java.")
           PY
 
-      - name: Validate targeted source contracts
-        if: steps.patch.outputs.changed == 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m pip install --disable-pip-version-check Pillow
-          mkdir -p /tmp/stage125-check
-          unzip -q DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip -d /tmp/stage125-check
-          ROOT="/tmp/stage125-check/stage124_work"
-          python3 "$ROOT/tools/test_release_readiness_stage37.py"
-          python3 "$ROOT/tools/verify_source.py"
-          grep -n "import java.util.LinkedHashMap;" "$ROOT/app/src/main/java/com/darwish/store/CloudSyncManager.java"
+          if [[ "${{ steps.patch.outputs.changed }}" == "true" ]]; then
+            mkdir -p /tmp/stage125-check
+            unzip -q DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip -d /tmp/stage125-check
+            ROOT="/tmp/stage125-check/stage124_work"
+            python3 "$ROOT/tools/test_release_readiness_stage37.py"
+            python3 "$ROOT/tools/verify_source.py"
+          fi
 
       - name: Commit corrected Stage125 source archive
         if: steps.patch.outputs.changed == 'true'
@@ -112,20 +80,8 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               path,
-              message: 'Fix Stage125 CloudSyncManager import and release status',
+              message: 'Fix missing LinkedHashMap import in Stage125 CloudSyncManager',
               content: fs.readFileSync(path).toString('base64'),
               sha: current.data.sha,
               branch: 'main'
-            });
-
-      - name: Dispatch full Stage125 release build
-        if: steps.patch.outputs.changed == 'true'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            await github.rest.actions.createWorkflowDispatch({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: 464118492,
-              ref: 'main'
             });
