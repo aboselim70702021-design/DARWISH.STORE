@@ -193,6 +193,9 @@ jobs:
           patch("app/build.gradle",
                 "versionName '0.22.33-stage125-local-account-sync-isolation'",
                 "versionName '0.22.34-stage126-device-local-carts-invoice-sync'")
+          patch("tools/verify_source.py",
+                '("versionCode", "197"), ("versionName", "0.22.33-stage125-local-account-sync-isolation")',
+                '("versionCode", "198"), ("versionName", "0.22.34-stage126-device-local-carts-invoice-sync")')
 
           # The patch assertions above are the Stage126 source-contract checks.
           PY
