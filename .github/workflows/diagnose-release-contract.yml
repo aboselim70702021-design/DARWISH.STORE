@@ -36,14 +36,27 @@ jobs:
               names = src.namelist()
               java_name = next(n for n in names if n.endswith("/app/src/main/java/com/darwish/store/CloudSyncManager.java"))
               java = src.read(java_name).decode("utf-8-sig")
+              changed = False
               old_use = "LinkedHashMap<String,ArrayList<String[]>> grouped=new LinkedHashMap<>();"
               new_use = "java.util.LinkedHashMap<String,ArrayList<String[]>> grouped=new java.util.LinkedHashMap<>();"
-              if old_use not in java:
-                  print("Expected single Stage125 LinkedHashMap declaration not found; refusing broad edit.")
+              if old_use in java:
+                  java = java.replace(old_use, new_use, 1)
+                  changed = True
+
+              count_fragment = 'بعدد "+count+" سجلًا'
+              if count_fragment in java:
+                  anchor = "                ref.set(complete,SetOptions.merge())"
+                  if anchor not in java:
+                      raise SystemExit("Expected Stage125 snapshot completion call not found; refusing edit")
+                  java = java.replace(anchor, "                final int snapshotCount = count;\\n" + anchor, 1)
+                  java = java.replace(count_fragment, 'بعدد "+snapshotCount+" سجلًا', 1)
+                  changed = True
+
+              if not changed:
+                  print("No known Stage125 compiler correction was applicable; source left unchanged.")
                   with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
                       out.write("changed=false\\n")
                   raise SystemExit(0)
-              java = java.replace(old_use, new_use, 1)
               with ZipFile(temp, "w", ZIP_DEFLATED) as dst:
                   for info in src.infolist():
                       data = java.encode("utf-8") if info.filename == java_name else src.read(info.filename)
@@ -51,7 +64,7 @@ jobs:
           os.replace(temp, archive)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("changed=true\n")
-          print("Added only java.util.LinkedHashMap import to CloudSyncManager.java.")
+          print("Applied only the verified Stage125 Java compiler corrections.")
           PY
 
           if [[ "${{ steps.patch.outputs.changed }}" == "true" ]]; then
@@ -62,7 +75,7 @@ jobs:
             python3 "$ROOT/tools/verify_source.py"
           fi
 
-      - name: Inspect exact LinkedHashMap source context
+      - name: Inspect exact CloudSyncManager compiler context
         shell: bash
         run: |
           set -euo pipefail
@@ -99,7 +112,7 @@ jobs:
               owner: context.repo.owner,
               repo: context.repo.repo,
               path,
-              message: 'Fix missing LinkedHashMap import in Stage125 CloudSyncManager',
+              message: 'Fix Stage125 CloudSyncManager Java lambda capture',
               content: fs.readFileSync(path).toString('base64'),
               sha: current.data.sha,
               branch: 'main'
