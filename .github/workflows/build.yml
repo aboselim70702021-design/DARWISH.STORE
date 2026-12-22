@@ -251,18 +251,7 @@ jobs:
               raise SystemExit("CloudSyncManager.java: bundle user ordering anchor mismatch")
           cloud = cloud.replace(bundle_user_order, bundle_user_order_new, 1)
           apply_method = "    public static void applySafeInboxEvents(SQLiteDatabase db, Callback callback) {"
-          worker_method = """    private static final Object INBOX_APPLY_LOCK = new Object();
-    public static void applySafeInboxEvents(SQLiteDatabase db, Callback callback) {
-        Thread worker = new Thread(() -> {
-            synchronized (INBOX_APPLY_LOCK) {
-                applySafeInboxEventsOnWorker(db, callback);
-            }
-        }, "Darwish-Sync-Inbox-Apply");
-        worker.setDaemon(true);
-        worker.start();
-    }
-
-    private static void applySafeInboxEventsOnWorker(SQLiteDatabase db, Callback callback) {"""
+          worker_method = "    private static final Object INBOX_APPLY_LOCK = new Object();\\n    public static void applySafeInboxEvents(SQLiteDatabase db, Callback callback) {\\n        Thread worker = new Thread(() -> {\\n            synchronized (INBOX_APPLY_LOCK) {\\n                applySafeInboxEventsOnWorker(db, callback);\\n            }\\n        }, \\"Darwish-Sync-Inbox-Apply\\");\\n        worker.setDaemon(true);\\n        worker.start();\\n    }\\n\\n    private static void applySafeInboxEventsOnWorker(SQLiteDatabase db, Callback callback) {"
           if cloud.count(apply_method) != 1:
               raise SystemExit("CloudSyncManager.java: inbox apply method anchor mismatch")
           cloud = cloud.replace(apply_method, worker_method, 1)
