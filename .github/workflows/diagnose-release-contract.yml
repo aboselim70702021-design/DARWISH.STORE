@@ -63,6 +63,26 @@ jobs:
             python3 "$ROOT/tools/verify_source.py"
           fi
 
+      - name: Inspect exact LinkedHashMap source context
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          z=ZipFile("DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip")
+          n=next(n for n in z.namelist() if n.endswith("/app/src/main/java/com/darwish/store/CloudSyncManager.java"))
+          lines=z.read(n).decode("utf-8-sig").splitlines()
+          print("SOURCE:", n)
+          print("===== IMPORTS =====")
+          for i,line in enumerate(lines[:100],1):
+              if "import " in line or i < 8: print(f"{i}: {line}")
+          print("===== LINE 345 AREA =====")
+          for i in range(335,min(355,len(lines))+1): print(f"{i}: {lines[i-1]}")
+          print("===== ALL LINKEDHASHMAP OCCURRENCES =====")
+          for i,line in enumerate(lines,1):
+              if "LinkedHashMap" in line: print(f"{i}: {line}")
+          PY
+
       - name: Commit corrected Stage125 source archive
         if: steps.patch.outputs.changed == 'true'
         uses: actions/github-script@v7
