@@ -265,7 +265,7 @@ jobs:
           empty_onopen_count = main.count(empty_onopen)
           if empty_onopen_count != 1:
               raise SystemExit(f"MainActivity.java: expected one empty onOpen guard after restoration, found {empty_onopen_count}")
-          main = main.replace(empty_onopen, "", 1)
+          main = main.replace(empty_onopen, "}", 1)
           if "disableDeviceLocalAccountSync" in main:
               method_start = main.find("void disableDeviceLocalAccountSync(SQLiteDatabase d)")
               if method_start < 0:
