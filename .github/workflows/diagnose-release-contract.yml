@@ -1,0 +1,35 @@
+name: Temporary Stage125 release contract diagnosis
+
+on:
+  workflow_run:
+    workflows: ["Build Darwish Store 0.22.33-stage125-local-account-sync-isolation"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout current repository
+        uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: Inspect source archive contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP="DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip"
+          test -s "$ZIP"
+          mkdir -p /tmp/stage125
+          unzip -q "$ZIP" -d /tmp/stage125
+          PROJECT="$(find /tmp/stage125 -type f -path '*/tools/test_release_readiness_stage37.py' -print -quit)"
+          test -n "$PROJECT"
+          ROOT="${PROJECT%/tools/test_release_readiness_stage37.py}"
+          echo "===== TEST FILE: $PROJECT ====="
+          sed -n '1,240p' "$PROJECT"
+          echo "===== RELEASE/STATUS FILE CANDIDATES ====="
+          find "$ROOT" -maxdepth 5 -type f \\( -iname '*status*' -o -iname '*release*' \\) -not -path '*/.gradle/*' -not -path '*/build/*' -print | sort | head -120
+          echo "===== ASSERTION REFERENCES AND MATCHING TEXT ====="
+          grep -RInE 'current release metadata|stage125|0\\.22\\.33|versionCode.?197|release metadata|release status' "$ROOT" --exclude='*.zip' --exclude-dir=.gradle --exclude-dir=build | head -160 || true
