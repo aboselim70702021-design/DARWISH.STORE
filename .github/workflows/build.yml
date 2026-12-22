@@ -68,6 +68,39 @@ jobs:
           test -f "$PROJECT_DIR/tools/test_stage89_return_aware_android_cancel_source.py"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
+      - name: Fix Stage125 snapshot counter type
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
+          s = p.read_text(encoding="utf-8")
+          old = "final int snapshotCount = count;"
+          new = "final long snapshotCount = count;"
+          n = s.count(old)
+          if n != 1:
+              raise SystemExit(f"Expected exactly one snapshot counter declaration, found {n}; refusing to modify source.")
+          p.write_text(s.replace(old, new), encoding="utf-8")
+          print("PASS: changed only snapshotCount local type from int to long")
+          PY
+
+      - name: Package corrected Stage125 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE_FIXED.zip" .
+
+      - name: Upload corrected Stage125 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.33-STAGE125-SOURCE-FIXED
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE_FIXED.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Set up Python for source tests
         uses: actions/setup-python@v5
         with:
