@@ -439,7 +439,7 @@ jobs:
           print("PASS: advanced all embedded workflow mirrors and artifact identities to Stage127")
           status = Path("BUILD_STATUS_AR.txt")
           status_lines = status.read_text(encoding="utf-8").splitlines()
-          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.34-stage126-device-local-carts-invoice-sync" or status_lines[2] != "versionCode 198":
+          if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
               raise SystemExit("BUILD_STATUS_AR.txt: current release header mismatch; refusing unsafe edit")
           status_lines[1] = "الإصدار: 0.22.35-stage127-safe-orphan-outbox"
           status_lines[2] = "versionCode 199"
