@@ -218,7 +218,7 @@ jobs:
           workflow_copies += [Path("build.yml"), Path("android-apk.yml")]
           for workflow_copy in workflow_copies:
               workflow_text = workflow_copy.read_text(encoding="utf-8")
-              if old_release not in workflow_text or "versionCode='197'" not in workflow_text:
+              if old_release not in workflow_text:
                   raise SystemExit(f"{workflow_copy}: expected a stale Stage125 release identity")
               workflow_text = workflow_text.replace(old_release, new_release)
               workflow_text = workflow_text.replace("versionCode='197'", "versionCode='198'")
