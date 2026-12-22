@@ -208,6 +208,14 @@ jobs:
               if updated != text:
                   test.write_text(updated, encoding="utf-8")
           print("PASS: advanced stale current-release test literals to Stage126; historical status files unchanged")
+          old_apk_artifact = "DARWISH-STORE-0.22.33-stage125-local-account-sync-isolation-APK-RELEASE"
+          new_apk_artifact = "DARWISH-STORE-0.22.34-stage126-device-local-carts-invoice-sync-APK-RELEASE"
+          for workflow_copy in (Path(".github/workflows/android-apk.yml"), Path("build.yml")):
+              workflow_text = workflow_copy.read_text(encoding="utf-8")
+              if workflow_text.count(old_apk_artifact) != 1:
+                  raise SystemExit(f"{workflow_copy}: expected one Stage125 APK artifact name")
+              workflow_copy.write_text(workflow_text.replace(old_apk_artifact, new_apk_artifact), encoding="utf-8")
+          print("PASS: advanced both embedded workflow copies to the Stage126 APK artifact name")
           status = Path("BUILD_STATUS_AR.txt")
           status_lines = status.read_text(encoding="utf-8").splitlines()
           if len(status_lines) < 3 or status_lines[1] != "الإصدار: 0.22.33-stage125-local-account-sync-isolation" or status_lines[2] != "versionCode 197":
