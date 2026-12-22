@@ -127,8 +127,8 @@ jobs:
           # same stable-UUID event path as other shared shop records.
           old_account_skip = "if (isDeviceLocalAccountTable(e.table)) continue;"
           skip_count = cloud.count(old_account_skip)
-          if skip_count != 2:
-              raise SystemExit(f"CloudSyncManager.java: expected two obsolete account-skip branches, found {skip_count}")
+          if skip_count != 1:
+              raise SystemExit(f"CloudSyncManager.java: expected one obsolete account-skip branch in transactional bundles, found {skip_count}")
           cloud = cloud.replace(old_account_skip, "")
           account_inbox = re.compile(
               r'\s*if \(isDeviceLocalAccountTable\(e\.table\)\) \{\s*'
