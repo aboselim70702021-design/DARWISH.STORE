@@ -87,6 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m pip install --disable-pip-version-check Pillow
           mkdir -p /tmp/stage125-check
           unzip -q DARWISH_STORE_0.22.33_STAGE125_LOCAL_ACCOUNT_SYNC_ISOLATION_SOURCE.zip -d /tmp/stage125-check
           ROOT="/tmp/stage125-check/stage124_work"
