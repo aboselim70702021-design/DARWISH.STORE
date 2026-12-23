@@ -856,8 +856,8 @@ jobs:
                   continue
               content = p.read_text(encoding="utf-8")
               content = content.replace(old_name, new_name).replace(old_zip, new_zip)
-              content = content.replace("versionCode='206'", "versionCode='206'")
-              content = content.replace("versionCode 206", "versionCode 206")
+              content = content.replace("versionCode='205'", "versionCode='206'")
+              content = content.replace("versionCode 205", "versionCode 206")
               p.write_text(content, encoding="utf-8")
 
           status = Path("BUILD_STATUS_AR.txt")
