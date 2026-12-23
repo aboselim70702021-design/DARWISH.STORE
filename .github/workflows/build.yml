@@ -848,25 +848,17 @@ jobs:
           test ! -f tools/test_stage134_inline_cart_conflict_entry.py
           echo "PASS: the reviewed Stage134-to-Stage135 source patch was checksum-verified and applied."
 
-      - name: Apply Stage135 manager-only sync review label compatibility
+      - name: Verify Stage135 manager-only sync review status
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage135-conflict-label-fix/part001.b64"
-          PATCH_XZ="$RUNNER_TEMP/stage135-conflict-label-fix.patch.xz"
-          PATCH_FILE="$RUNNER_TEMP/stage135-conflict-label-fix.patch"
-          test -s "$PATCH_B64"
-          test "$(wc -c < "$PATCH_B64")" -eq 1232
-          printf '%s  %s\n' 'e02d33ab5c60801e4470e1abf0a9b2a43fa583b9ef9d57cfcadddbd708c31c14' "$PATCH_B64" | sha256sum --check
-          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\n' '4433954af0d18112e060a5a6afeb899e7558bad7cd64e0523bd6d4b9f99c47db' "$PATCH_XZ" | sha256sum --check
-          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\n' '54172c4f701024da3dfeeffbe3b1f248844ef5b7dec139d26a89091a29b45d7d' "$PATCH_FILE" | sha256sum --check
-          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
-          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
-          echo "PASS: the manager-only conflict review entry keeps its legacy guard and status wording."
-
+          SOURCE="app/src/main/java/com/darwish/store/MainActivity.java"
+          grep -Fq 'حالة المراجعة: توجد ' "$SOURCE"
+          grep -Fq 'حالة المراجعة: لا توجد تعارضات مفتوحة حاليًا' "$SOURCE"
+          grep -Fq 'if("admin".equals(role))root.addView(btn("⚠️ مراجعة تعارضات الأجهزة"' "$SOURCE"
+          echo "PASS: the review status is always visible and the review entry remains manager-only."
+          
       - name: Advance Stage135 release identity
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
