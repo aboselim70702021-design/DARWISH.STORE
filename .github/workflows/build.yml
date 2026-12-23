@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.44-stage136-realtime-sync
+name: Build Darwish Store 0.22.45-stage137-cloud-reset
 
 # Release builds are intentionally manual.
 on:
@@ -902,9 +902,9 @@ jobs:
               ("versionCode='205'", "versionCode='207'"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
-              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.44-STAGE136-SOURCE"),
+              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.44-stage136-realtime-sync-LINT-REPORT"),
+               "DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -997,14 +997,40 @@ jobs:
           grep -F "versionName '0.22.44-stage136-realtime-sync'" app/build.gradle
           echo "PASS: Stage136 realtime listener patch verified and applied."
 
-      - name: Package Stage136 source
+      - name: Apply verified Stage136-to-Stage137 in-app cloud reset patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.44_STAGE136_REALTIME_SYNC_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage136-to-stage137"
+          PATCH_B64="$RUNNER_TEMP/stage136-to-stage137.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage136-to-stage137.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage136-to-stage137.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 16224
+          printf '%s  %s\\n' '04d5c9992b583e58f4e69da0d26d92310eb526e5c02fb053f32e02991216b674' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\\n' 'f8504cbbcee90436998f5cb34d87524f069b85fcaf8c1fc5f3ddfc3c346e72ff' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\\n' '9390dd638c5b84743a6db0d80320cddd16fbda06600f2c23c628214f36748d85' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/update_stage_release_contracts.py
+          python3 tools/test_stage137_cloud_data_reset.py
+          python3 tools/test_stage136_realtime_sync_listener.py
+          grep -F "versionCode 209" app/build.gradle
+          grep -F "versionName '0.22.45-stage137-cloud-reset'" app/build.gradle
+          echo "PASS: Stage137 in-app cloud reset patch verified and applied."
 
-      - name: Upload Stage136 source ZIP
+      - name: Package Stage137 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip" .
+
+      - name: Upload Stage137 source ZIP
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.44-STAGE136-SOURCE
@@ -1049,7 +1075,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT
+          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1154,7 +1180,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='208' versionName='0.22.44-stage136-realtime-sync'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='209' versionName='0.22.45-stage137-cloud-reset'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1162,7 +1188,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.44-stage136-realtime-sync-APK-RELEASE
+          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
