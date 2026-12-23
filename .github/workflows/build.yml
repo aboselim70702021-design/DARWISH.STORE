@@ -864,11 +864,11 @@ jobs:
                   raise SystemExit(f"{path}: expected one exact release anchor, found {count}: {old!r}")
               p.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-          old_name = "0.22.43-stage135-floating-cart"
+          old_name = "0.22.42-stage134-responsive-sales-cart"
           new_name = "0.22.43-stage135-floating-cart"
-          old_zip = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
+          old_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
           new_zip = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
-          replace_once("app/build.gradle", "versionCode 207", "versionCode 207")
+          replace_once("app/build.gradle", "versionCode 206", "versionCode 207")
           replace_once("app/build.gradle", "versionName '" + old_name + "'", "versionName '" + new_name + "'")
           replace_once("tools/verify_source.py",
                        '("versionCode", "206"), ("versionName", "' + old_name + '")',
@@ -877,20 +877,20 @@ jobs:
           for p in [Path("build.yml"), *Path(".github/workflows").glob("*.yml")]:
               if not p.exists():
                   continue
-              content = p.read_text(encoding="utf-8")
-              content = content.replace(old_name, new_name).replace(old_zip, new_zip)
-              content = content.replace("versionCode='207'", "versionCode='207'")
-              content = content.replace("versionCode 207", "versionCode 207")
-              p.write_text(content, encoding="utf-8")
+              workflow_text = p.read_text(encoding="utf-8")
+              workflow_text = workflow_text.replace(old_name, new_name).replace(old_zip, new_zip)
+              workflow_text = workflow_text.replace("versionCode='206'", "versionCode='207'")
+              workflow_text = workflow_text.replace("versionCode 206", "versionCode 207")
+              p.write_text(workflow_text, encoding="utf-8")
 
           test_replacements = (
               (old_name, new_name),
-              ("versionCode 207", "versionCode 207"),
-              ("versionCode='207'", "versionCode='207'"),
-              ("DARWISH-STORE-0.22.43-stage135-floating-cart-APK",
+              ("versionCode 206", "versionCode 207"),
+              ("versionCode='206'", "versionCode='207'"),
+              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.42-STAGE134-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
-              ("DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT",
+              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT"),
               (old_zip, new_zip),
           )
@@ -903,7 +903,7 @@ jobs:
                   test.write_text(updated, encoding="utf-8")
           print("PASS: all source-contract tests now expect Stage135 / versionCode 207.")
 
-          # Stage134's scanner regression update is still needed when CI rebuilds
+          # Stage134's scanner regression update is needed when CI rebuilds
           # from the Stage125 base archive and reapplies the historical patches.
           scanner_test = Path("tools/test_stage60_attendance_home_search.py")
           scanner_source = scanner_test.read_text(encoding="utf-8")
@@ -916,8 +916,7 @@ jobs:
 
           status = Path("BUILD_STATUS_AR.txt")
           if status.exists():
-              # Older releases stored escaped separators. Normalize these to real
-              # lines before updating the header, preserving the prior history.
+              # Normalize legacy escaped separators before updating the release header.
               normalized = status.read_text(encoding="utf-8").replace("\\n", "\n")
               status_lines = normalized.splitlines()
               if len(status_lines) < 3:
@@ -943,17 +942,17 @@ jobs:
           print("PASS: release identity advanced to Stage135 / versionCode 207; history preserved.")
           PY
 
-      - name: Package Stage134 source
+      - name: Package Stage135 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
           zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip" .
 
-      - name: Upload Stage134 source ZIP
+      - name: Upload Stage135 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.42-STAGE134-SOURCE
+          name: DARWISH-STORE-0.22.43-STAGE135-SOURCE
           path: ${{ github.workspace }}/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
