@@ -877,14 +877,14 @@ jobs:
                   raise SystemExit(f"{path}: expected one exact release anchor, found {count}: {old!r}")
               p.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-          old_name = "0.22.42-stage134-responsive-sales-cart"
+          old_name = "0.22.41-stage133-admin-audit-hardening"
           new_name = "0.22.43-stage135-floating-cart"
-          old_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
+          old_zip = "DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip"
           new_zip = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
-          replace_once("app/build.gradle", "versionCode 206", "versionCode 207")
+          replace_once("app/build.gradle", "versionCode 205", "versionCode 207")
           replace_once("app/build.gradle", "versionName '" + old_name + "'", "versionName '" + new_name + "'")
           replace_once("tools/verify_source.py",
-                       '("versionCode", "206"), ("versionName", "' + old_name + '")',
+                       '("versionCode", "205"), ("versionName", "' + old_name + '")',
                        '("versionCode", "207"), ("versionName", "' + new_name + '")')
 
           for p in [Path("build.yml"), *Path(".github/workflows").glob("*.yml")]:
@@ -892,18 +892,18 @@ jobs:
                   continue
               workflow_text = p.read_text(encoding="utf-8")
               workflow_text = workflow_text.replace(old_name, new_name).replace(old_zip, new_zip)
-              workflow_text = workflow_text.replace("versionCode='206'", "versionCode='207'")
-              workflow_text = workflow_text.replace("versionCode 206", "versionCode 207")
+              workflow_text = workflow_text.replace("versionCode='205'", "versionCode='207'")
+              workflow_text = workflow_text.replace("versionCode 205", "versionCode 207")
               p.write_text(workflow_text, encoding="utf-8")
 
           test_replacements = (
               (old_name, new_name),
-              ("versionCode 206", "versionCode 207"),
-              ("versionCode='206'", "versionCode='207'"),
-              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK",
+              ("versionCode 205", "versionCode 207"),
+              ("versionCode='205'", "versionCode='207'"),
+              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.42-STAGE134-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
-              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT",
+              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT"),
               (old_zip, new_zip),
           )
