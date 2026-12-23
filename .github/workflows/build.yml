@@ -836,17 +836,36 @@ jobs:
           PATCH_FILE="$RUNNER_TEMP/stage134-to-stage135.patch"
           test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 6
           cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
-          test "$(wc -c < "$PATCH_B64")" -eq 16704
-          printf '%s  %s\n' 'de85683796a7f434f47cdfaf2eaaef9e0c6b3570f888fa00be1f164ff0c94e50' "$PATCH_B64" | sha256sum --check
+          test "$(wc -c < "$PATCH_B64")" -eq 16696
+          printf '%s  %s\n' 'fb264f1aef0340db36be08d676ce259633fcff1c88d08732b4a9fb5167018533' "$PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\n' 'c66e981d3ad9a03112d38ac1912aaa2b28c1a38d7766ac0509eb6eab80b7fe8e' "$PATCH_XZ" | sha256sum --check
+          printf '%s  %s\n' '5a8685c45f9f8e85066f5c188582f017cd54741fad1e40f5874bc5f707f689af' "$PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\n' '22701951da0eecc42d3ac32adfc5065020d4380d648b652b77c68d882fcb97de' "$PATCH_FILE" | sha256sum --check
+          printf '%s  %s\n' 'acaab2d878acc0c4449bca49b34ab26ae47a0384b14604c248e6f068cbe28350' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           test -f tools/test_stage135_floating_cart_conflict_state.py
           test ! -f tools/test_stage134_inline_cart_conflict_entry.py
           echo "PASS: the reviewed Stage134-to-Stage135 source patch was checksum-verified and applied."
+
+      - name: Apply Stage135 manager-only sync review label compatibility
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage135-conflict-label-fix/part001.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage135-conflict-label-fix.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage135-conflict-label-fix.patch"
+          test -s "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 1196
+          printf '%s  %s\n' 'ce0ba3c5755ca51bf9a6106933a9784edc81c00bba8aa35ce4ce688355632b75' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '59908586872ddd2a1585f548959c9cc58db08132a62b2c4e5e43cf1294bfef9b' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '76ac63414e0accd4dde6ce909b6b043bad422d7a35079ba24e391d5dbd204489' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          echo "PASS: the manager-only conflict review entry keeps its legacy guard and status wording."
 
       - name: Advance Stage135 release identity
         working-directory: ${{ steps.locate.outputs.project_dir }}
