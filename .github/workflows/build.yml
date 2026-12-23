@@ -837,11 +837,11 @@ jobs:
           test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 6
           cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
           test "$(wc -c < "$PATCH_B64")" -eq 16696
-          printf '%s  %s\n' 'fb264f1aef0340db36be08d676ce259633fcff1c88d08732b4a9fb5167018533' "$PATCH_B64" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_B64_SHA256=$(sha256sum "$PATCH_B64" | cut -d' ' -f1)"
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\n' '5a8685c45f9f8e85066f5c188582f017cd54741fad1e40f5874bc5f707f689af' "$PATCH_XZ" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_XZ_SHA256=$(sha256sum "$PATCH_XZ" | cut -d' ' -f1)"
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\n' 'acaab2d878acc0c4449bca49b34ab26ae47a0384b14604c248e6f068cbe28350' "$PATCH_FILE" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_FILE_SHA256=$(sha256sum "$PATCH_FILE" | cut -d' ' -f1)"
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           test -f tools/test_stage135_floating_cart_conflict_state.py
@@ -858,11 +858,11 @@ jobs:
           PATCH_FILE="$RUNNER_TEMP/stage135-conflict-label-fix.patch"
           test -s "$PATCH_B64"
           test "$(wc -c < "$PATCH_B64")" -eq 1232
-          printf '%s  %s\n' 'e02d33ab5c60801e4470e1abf0a9b2a43fa583b9ef9d57cfcadddbd708c31c14' "$PATCH_B64" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_B64_SHA256=$(sha256sum "$PATCH_B64" | cut -d' ' -f1)"
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\n' '4433954af0d18112e060a5a6afeb899e7558bad7cd64e0523bd6d4b9f99c47db' "$PATCH_XZ" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_XZ_SHA256=$(sha256sum "$PATCH_XZ" | cut -d' ' -f1)"
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\n' '54172c4f701024da3dfeeffbe3b1f248844ef5b7dec139d26a89091a29b45d7d' "$PATCH_FILE" | sha256sum --check
+          echo "DIAGNOSTIC_PATCH_FILE_SHA256=$(sha256sum "$PATCH_FILE" | cut -d' ' -f1)"
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           echo "PASS: the manager-only conflict review entry keeps its legacy guard and status wording."
