@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.36-stage128-realtime-cloud-sync
+name: Build Darwish Store 0.22.41-stage133-admin-audit-hardening
 
 # Release builds are intentionally manual.
 on:
@@ -780,18 +780,41 @@ jobs:
           print("PASS: Stage128 real-time listener, orphan outbox recovery, full-page inbox drain and bootstrap repair")
           
           PY
-      - name: Package corrected Stage125 source
+      - name: Apply verified Stage133 source patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.36_STAGE128_REALTIME_CLOUD_SYNC_SOURCE_FIXED.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage128-to-stage133"
+          PATCH_B64="$RUNNER_TEMP/stage128-to-stage133.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage128-to-stage133.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage128-to-stage133.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 20
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 49752
+          printf '%s  %s\n' '62c4f8463300c411fcb027c1aee0d8bddeb3e771afba6c67785a85556b3f1bf0' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '208bcbe4ef381a0d5a0892f076a2203a9f5ddd6382e1d9319d3b3438923e1b41' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '8354cab3f15639fb6509b96c8ca1154acc6209f5a81f119dc3cc10fb62a19c7d' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          grep -F "versionCode 205" app/build.gradle
+          grep -F "versionName '0.22.41-stage133-admin-audit-hardening'" app/build.gradle
+          test -f tools/test_sync_bundle_retry_admin_audit_stage133.py
+          echo "PASS: the exact reviewed Stage128-to-Stage133 patch was checksum-verified and applied."
+      - name: Package Stage133 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip" .
 
       - name: Upload corrected Stage125 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.36-STAGE128-SOURCE-FIXED
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.36_STAGE128_REALTIME_CLOUD_SYNC_SOURCE_FIXED.zip
+          name: DARWISH-STORE-0.22.41-STAGE133-SOURCE
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -832,7 +855,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-LINT-REPORT
+          name: DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -937,7 +960,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='200' versionName='0.22.36-stage128-realtime-cloud-sync'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='205' versionName='0.22.41-stage133-admin-audit-hardening'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -945,7 +968,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.36-stage128-realtime-cloud-sync-APK-RELEASE
+          name: DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
