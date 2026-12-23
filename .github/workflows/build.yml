@@ -1039,6 +1039,32 @@ jobs:
           grep -F "versionName '0.22.45-stage137-cloud-reset'" app/build.gradle
           echo "PASS: Stage137 in-app cloud reset patch verified and applied."
 
+      - name: Align immutable-event regression with owner-only cloud reset deletion
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/test_sync_event_immutability.py")
+          source = p.read_text(encoding="utf-8")
+          old = '''require("allow update, delete: if false" in section,
+                  "cloud sync event documents must be immutable after creation")'''
+          new = '''require("allow update: if false" in section,
+                  "cloud sync event payloads must remain immutable after creation")
+          require(re.search(r"allow delete: if isManager\\(shopId\\)\\s*&&\\s*shopDocument\\(shopId\\)\\.data\\.ownerUid == request.auth.uid", section) is not None,
+                  "only the authenticated shop owner may delete events through the guarded cloud reset")'''
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one obsolete event-delete assertion; refusing an ambiguous test edit.")
+          source = source.replace(old, new, 1)
+          source = source.replace(
+              "PASS: Firestore rules deny sync event update/delete",
+              "PASS: Firestore rules deny updates and restrict event deletion to the shop owner"
+          )
+          p.write_text(source, encoding="utf-8")
+          print("PASS: immutable-event test now preserves payload immutability and verifies owner-only reset deletion.")
+          PY
+
       - name: Package Stage137 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
