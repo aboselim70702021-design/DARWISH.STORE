@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.42-stage134-responsive-sales-cart
+name: Build Darwish Store 0.22.43-stage135-floating-cart
 
 # Release builds are intentionally manual.
 on:
@@ -825,7 +825,49 @@ jobs:
           test -f tools/test_stage134_inline_cart_conflict_entry.py
           echo "PASS: Stage134 source patch verified and applied."
 
-      - name: Advance Stage134 release identity
+      - name: Apply verified Stage134 to Stage135 source patch
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage134-to-stage135"
+          PATCH_B64="$RUNNER_TEMP/stage134-to-stage135.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage134-to-stage135.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage134-to-stage135.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 6
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 16696
+          printf '%s  %s\n' 'fb264f1aef0340db36be08d676ce259633fcff1c88d08732b4a9fb5167018533' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '5a8685c45f9f8e85066f5c188582f017cd54741fad1e40f5874bc5f707f689af' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' 'acaab2d878acc0c4449bca49b34ab26ae47a0384b14604c248e6f068cbe28350' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          test -f tools/test_stage135_floating_cart_conflict_state.py
+          test ! -f tools/test_stage134_inline_cart_conflict_entry.py
+          echo "PASS: the reviewed Stage134-to-Stage135 source patch was checksum-verified and applied."
+
+      - name: Apply Stage135 manager-only sync review label compatibility
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage135-conflict-label-fix/part001.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage135-conflict-label-fix.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage135-conflict-label-fix.patch"
+          test -s "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 1232
+          printf '%s  %s\n' 'e02d33ab5c60801e4470e1abf0a9b2a43fa583b9ef9d57cfcadddbd708c31c14' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '4433954af0d18112e060a5a6afeb899e7558bad7cd64e0523bd6d4b9f99c47db' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '54172c4f701024da3dfeeffbe3b1f248844ef5b7dec139d26a89091a29b45d7d' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          echo "PASS: the manager-only conflict review entry keeps its legacy guard and status wording."
+
+      - name: Advance Stage135 release identity
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
@@ -841,37 +883,34 @@ jobs:
                   raise SystemExit(f"{path}: expected one exact release anchor, found {count}: {old!r}")
               p.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-          old_name = "0.22.41-stage133-admin-audit-hardening"
-          new_name = "0.22.42-stage134-responsive-sales-cart"
-          old_zip = "DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip"
-          new_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
-          replace_once("app/build.gradle", "versionCode 205", "versionCode 206")
+          old_name = "0.22.42-stage134-responsive-sales-cart"
+          new_name = "0.22.43-stage135-floating-cart"
+          old_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
+          new_zip = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
+          replace_once("app/build.gradle", "versionCode 206", "versionCode 207")
           replace_once("app/build.gradle", "versionName '" + old_name + "'", "versionName '" + new_name + "'")
           replace_once("tools/verify_source.py",
-                       '("versionCode", "205"), ("versionName", "' + old_name + '")',
-                       '("versionCode", "206"), ("versionName", "' + new_name + '")')
+                       '("versionCode", "206"), ("versionName", "' + old_name + '")',
+                       '("versionCode", "207"), ("versionName", "' + new_name + '")')
 
           for p in [Path("build.yml"), *Path(".github/workflows").glob("*.yml")]:
               if not p.exists():
                   continue
-              content = p.read_text(encoding="utf-8")
-              content = content.replace(old_name, new_name).replace(old_zip, new_zip)
-              content = content.replace("versionCode='205'", "versionCode='206'")
-              content = content.replace("versionCode 205", "versionCode 206")
-              p.write_text(content, encoding="utf-8")
+              workflow_text = p.read_text(encoding="utf-8")
+              workflow_text = workflow_text.replace(old_name, new_name).replace(old_zip, new_zip)
+              workflow_text = workflow_text.replace("versionCode='206'", "versionCode='207'")
+              workflow_text = workflow_text.replace("versionCode 206", "versionCode 207")
+              p.write_text(workflow_text, encoding="utf-8")
 
-          # Advance historical source-contract markers to the current release.
-          # They assert current package metadata; retaining Stage133 expectations
-          # would make valid feature tests fail after a version bump.
           test_replacements = (
               (old_name, new_name),
-              ("versionCode 205", "versionCode 206"),
-              ("versionCode='205'", "versionCode='206'"),
-              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
-               "DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK"),
-              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.42-STAGE134-SOURCE"),
-              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT"),
+              ("versionCode 206", "versionCode 207"),
+              ("versionCode='206'", "versionCode='207'"),
+              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK",
+               "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
+              ("DARWISH-STORE-0.22.42-STAGE134-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
+              ("DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT",
+               "DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -881,7 +920,10 @@ jobs:
                   updated = updated.replace(old_value, new_value)
               if updated != source:
                   test.write_text(updated, encoding="utf-8")
-          print("PASS: source-contract tests now expect the current Stage134 release identity.")
+          print("PASS: all source-contract tests now expect Stage135 / versionCode 207.")
+
+          # Stage134's scanner regression update is needed when CI rebuilds
+          # from the Stage125 base archive and reapplies the historical patches.
           scanner_test = Path("tools/test_stage60_attendance_home_search.py")
           scanner_source = scanner_test.read_text(encoding="utf-8")
           old_scanner_contract = "'cart.put(id,current+1);playBarcodeReadSound();salesScreen();showCartDialog();'"
@@ -889,46 +931,48 @@ jobs:
           if scanner_source.count(old_scanner_contract) != 1:
               raise SystemExit("Stage60 scanner contract changed unexpectedly; refusing a blind test rewrite.")
           scanner_test.write_text(scanner_source.replace(old_scanner_contract, new_scanner_contract, 1), encoding="utf-8")
-          print("PASS: scanner sound contract now verifies successful add without reopening the removed modal cart.")
-
+          print("PASS: scanner regression contract matches the floating cart flow.")
 
           status = Path("BUILD_STATUS_AR.txt")
           if status.exists():
-              status_lines = status.read_text(encoding="utf-8").splitlines()
+              # Normalize legacy escaped separators before updating the release header.
+              normalized = status.read_text(encoding="utf-8").replace("\\n", "\n")
+              status_lines = normalized.splitlines()
               if len(status_lines) < 3:
                   raise SystemExit("BUILD_STATUS_AR.txt has no complete release header; refusing unsafe edit.")
-              status_lines[0] = "حالة المصدر: عِشْرَة عُمْر POS — Stage134 (سلة جانبية متجاوبة ومراجعة تعارضات المزامنة)"
+              status_lines[0] = "حالة المصدر: عِشْرَة عُمْر POS — Stage135 (سلة عائمة وصفحة فاتورة كاملة ومراجعة تعارضات مشروطة)"
               status_lines[1] = "الإصدار: " + new_name
-              status_lines[2] = "versionCode 206"
+              status_lines[2] = "versionCode 207"
               status_lines.extend([
                   "",
-                  "ملخص Stage134 فوق Stage133:",
-                  "- السلة لوحة جانبية داخل شاشة البيع، تظهر مع أول صنف وتختفي عند إفراغها، وتبقى أثناء التنقل بين الأقسام.",
-                  "- عند ظهور السلة، تتحول منطقة المنتجات إلى عمود واحد لتظل أزرار اللمس مناسبة لشاشة SUNMI الصغيرة.",
-                  "- أزيل فتح نافذة السلة المنبثقة تلقائيًا من مسارات الباركود واستعادة الفاتورة المعلقة، مع إبقاء مسارات الحفظ والتعليق الأصلية.",
-                  "- مدخل مراجعة تعارضات المزامنة للمدير ظاهر دائمًا، ويعرض عدم وجود تعارضات عندما تكون القائمة فارغة.",
-                  "- لا حذف ولا اعتماد تلقائي لأي تعارض مالي أو مخزون أو دفتر أستاذ، ولا تغيير في قاعدة البيانات أو schema 55.",
+                  "ملخص Stage135 فوق Stage134:",
+                  "- إزالة لوحة السلة الجانبية وإعادة عرض الأقسام والأصناف بعرض الشاشة الكامل في شاشة البيع.",
+                  "- إضافة أيقونة سلة عائمة بعدد القطع، تفتح صفحة فاتورة مستقلة تعرض تفاصيل الأصناف والكميات والأسعار والإجماليات.",
+                  "- صفحة الفاتورة تتيح تعديل الكميات وحذف السطور واختيار العميل وفئة السعر، مع الحجز والتعليق وإتمام البيع عبر مسار الحفظ الأصلي.",
+                  "- الإبقاء على مستطيلات المرتجعات والاستبدال السريع وحجوزات العملاء وضبط خصم الكاشير واعتماد المدير والعميل وفئة السعر والفواتير المعلقة وسجل الفواتير.",
+                  "- الإبقاء على شاشة مراجعة تعارضات المزامنة متاحة دائمًا؛ لا تظهر أزرار الاعتماد أو الاحتفاظ بالمحلي إلا للتعارضات الأساسية المستقلة المسموح بها.",
+                  "- تظل الفواتير والمخزون والخزنة والقيود والحزم المترابطة خارج الحسم اليدوي، دون تغيير قاعدة البيانات أو schema 55.",
                   "",
-                  "فحوص Stage134:",
-                  "- اجتازت فحوص المصدر الموجهة واختبارات المزامنة ومسودات البيع.",
-                  "- يلزم اجتياز مجموعة اختبارات المصدر وGradle وLint والتوقيع ثم تجربة فعلية على SUNMI قبل اعتماد الإصدار.",
+                  "فحوص Stage135:",
+                  "- اجتاز اختبار المصدر الموجه للسلة العائمة والحفاظ على وظائف البيع ومسارات الحفظ والتعليق وشروط أزرار التعارض.",
+                  "- يلزم اجتياز مجموعة اختبارات المصدر وGradle وLint والتوقيع في GitHub Actions، ثم تجربة فعلية على SUNMI قبل الاعتماد.",
               ])
-              status.write_text("\\n".join(status_lines) + "\\n", encoding="utf-8")
-          print("PASS: release identity advanced to Stage134 / versionCode 206; source build.yml and workflows aligned.")
+              status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
+          print("PASS: release identity advanced to Stage135 / versionCode 207; history preserved.")
           PY
 
-      - name: Package Stage134 source
+      - name: Package Stage135 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip" .
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip" .
 
-      - name: Upload Stage134 source ZIP
+      - name: Upload Stage135 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.42-STAGE134-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip
+          name: DARWISH-STORE-0.22.43-STAGE135-SOURCE
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -969,7 +1013,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT
+          name: DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1074,7 +1118,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='206' versionName='0.22.42-stage134-responsive-sales-cart'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='207' versionName='0.22.43-stage135-floating-cart'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1082,7 +1126,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK-RELEASE
+          name: DARWISH-STORE-0.22.43-stage135-floating-cart-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
