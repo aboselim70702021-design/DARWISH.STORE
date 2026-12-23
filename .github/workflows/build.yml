@@ -1022,7 +1022,7 @@ jobs:
           # from the last stable Stage135 source, then replay Stage136/137 patches.
           python3 - <<'PY'
           from pathlib import Path
-          old = "DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip"
+          old = "DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip"
           new = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
           for name in ("build.yml", ".github/workflows/build.yml", ".github/workflows/android-apk.yml"):
               p = Path(name)
