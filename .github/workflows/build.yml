@@ -1,9 +1,11 @@
 name: Build Darwish Store 0.22.45-stage137-cloud-reset
 
-# Release builds are intentionally manual.
+# Release builds are manually dispatchable; pull requests run the same guarded verification pipeline.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
 
 permissions:
