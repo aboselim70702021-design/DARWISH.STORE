@@ -1022,7 +1022,7 @@ jobs:
           from pathlib import Path
           old = "DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip"
           new = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
-          for name in ("build.yml", ".github/workflows/android-apk.yml"):
+          for name in ("build.yml", ".github/workflows/build.yml", ".github/workflows/android-apk.yml"):
               p = Path(name)
               if not p.exists():
                   continue
