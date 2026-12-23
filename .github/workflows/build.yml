@@ -860,18 +860,51 @@ jobs:
               content = content.replace("versionCode 205", "versionCode 206")
               p.write_text(content, encoding="utf-8")
 
+          # Advance historical source-contract markers to the current release.
+          # They assert current package metadata; retaining Stage133 expectations
+          # would make valid feature tests fail after a version bump.
+          test_replacements = (
+              (old_name, new_name),
+              ("versionCode 205", "versionCode 206"),
+              ("versionCode='205'", "versionCode='206'"),
+              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
+               "DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK"),
+              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.42-STAGE134-SOURCE"),
+              ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
+               "DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT"),
+              (old_zip, new_zip),
+          )
+          for test in Path("tools").glob("test_*.py"):
+              source = test.read_text(encoding="utf-8")
+              updated = source
+              for old_value, new_value in test_replacements:
+                  updated = updated.replace(old_value, new_value)
+              if updated != source:
+                  test.write_text(updated, encoding="utf-8")
+          print("PASS: source-contract tests now expect the current Stage134 release identity.")
+
           status = Path("BUILD_STATUS_AR.txt")
           if status.exists():
-              status.write_text(
-                  "عِشْرَة عُمْر POS — سجل حالة البناء\n"
-                  "الإصدار: " + new_name + "\n"
-                  "versionCode 206\n"
-                  "قاعدة البيانات: darwish.db — schema 55\n"
-                  "تمت إضافة السلة الجانبية المتجاوبة داخل شاشة البيع، مع إبقاء منطق حفظ الفاتورة وتعليقها كما هو.\n"
-                  "تم تثبيت مدخل مراجعة تعارضات المزامنة للمدير حتى عندما لا توجد تعارضات.\n"
-                  "فحوص المصدر الموجهة نجحت؛ يلزم اجتياز اختبارات Android والبناء والتوقيع وتجربة جهاز SUNMI قبل اعتماد الإصدار.\n",
-                  encoding="utf-8"
-              )
+              status_lines = status.read_text(encoding="utf-8").splitlines()
+              if len(status_lines) < 3:
+                  raise SystemExit("BUILD_STATUS_AR.txt has no complete release header; refusing unsafe edit.")
+              status_lines[0] = "حالة المصدر: عِشْرَة عُمْر POS — Stage134 (سلة جانبية متجاوبة ومراجعة تعارضات المزامنة)"
+              status_lines[1] = "الإصدار: " + new_name
+              status_lines[2] = "versionCode 206"
+              status_lines.extend([
+                  "",
+                  "ملخص Stage134 فوق Stage133:",
+                  "- السلة لوحة جانبية داخل شاشة البيع، تظهر مع أول صنف وتختفي عند إفراغها، وتبقى أثناء التنقل بين الأقسام.",
+                  "- عند ظهور السلة، تتحول منطقة المنتجات إلى عمود واحد لتظل أزرار اللمس مناسبة لشاشة SUNMI الصغيرة.",
+                  "- أزيل فتح نافذة السلة المنبثقة تلقائيًا من مسارات الباركود واستعادة الفاتورة المعلقة، مع إبقاء مسارات الحفظ والتعليق الأصلية.",
+                  "- مدخل مراجعة تعارضات المزامنة للمدير ظاهر دائمًا، ويعرض عدم وجود تعارضات عندما تكون القائمة فارغة.",
+                  "- لا حذف ولا اعتماد تلقائي لأي تعارض مالي أو مخزون أو دفتر أستاذ، ولا تغيير في قاعدة البيانات أو schema 55.",
+                  "",
+                  "فحوص Stage134:",
+                  "- اجتازت فحوص المصدر الموجهة واختبارات المزامنة ومسودات البيع.",
+                  "- يلزم اجتياز مجموعة اختبارات المصدر وGradle وLint والتوقيع ثم تجربة فعلية على SUNMI قبل اعتماد الإصدار.",
+              ])
+              status.write_text("\\n".join(status_lines) + "\\n", encoding="utf-8")
           print("PASS: release identity advanced to Stage134 / versionCode 206; source build.yml and workflows aligned.")
           PY
 
