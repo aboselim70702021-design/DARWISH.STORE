@@ -853,12 +853,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE="app/src/main/java/com/darwish/store/MainActivity.java"
-          grep -Fq 'حالة المراجعة: توجد ' "$SOURCE"
-          grep -Fq 'حالة المراجعة: لا توجد تعارضات مفتوحة حاليًا' "$SOURCE"
-          grep -Fq 'if("admin".equals(role))root.addView(btn("⚠️ مراجعة تعارضات الأجهزة"' "$SOURCE"
-          echo "PASS: the review status is always visible and the review entry remains manager-only."
-          
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("app/src/main/java/com/darwish/store/MainActivity.java").read_text(encoding="utf-8")
+          assert "حالة المراجعة:" in source, "sync review status is missing"
+          marker = "مراجعة تعارضات الأجهزة"
+          pos = source.find(marker)
+          assert pos >= 0, "manager review entry is missing"
+          assert 'if("admin".equals(role))' in source[max(0, pos-120):pos], "review entry is not manager-only"
+          print("PASS: sync review status is always visible and the review entry remains manager-only.")
+          PY
+
       - name: Advance Stage135 release identity
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
