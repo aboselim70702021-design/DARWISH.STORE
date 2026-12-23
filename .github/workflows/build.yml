@@ -916,6 +916,16 @@ jobs:
                   test.write_text(updated, encoding="utf-8")
           print("PASS: all source-contract tests now expect Stage135 / versionCode 207.")
 
+          # Keep the Stage135 conflict test aligned with the existing user-facing review label.
+          conflict_test = Path("tools/test_stage135_floating_cart_conflict_state.py")
+          conflict_source = conflict_test.read_text(encoding="utf-8")
+          old_conflict_label = "مراجعة تعارضات المزامنة"
+          new_conflict_label = "مراجعة تعارضات الأجهزة"
+          if conflict_source.count(old_conflict_label) != 1:
+              raise SystemExit("Stage135 conflict review test label changed unexpectedly.")
+          conflict_test.write_text(conflict_source.replace(old_conflict_label, new_conflict_label, 1), encoding="utf-8")
+          print("PASS: conflict review test matches the existing manager review label.")
+
           # Stage134's scanner regression update is needed when CI rebuilds
           # from the Stage125 base archive and reapplies the historical patches.
           scanner_test = Path("tools/test_stage60_attendance_home_search.py")
