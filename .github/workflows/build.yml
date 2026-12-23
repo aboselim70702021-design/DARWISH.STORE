@@ -902,7 +902,7 @@ jobs:
               ("versionCode='205'", "versionCode='207'"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
-              ("DARWISH-STORE-0.22.42-STAGE134-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
+              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT"),
               (old_zip, new_zip),
