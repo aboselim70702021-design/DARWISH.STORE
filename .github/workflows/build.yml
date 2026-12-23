@@ -925,6 +925,14 @@ jobs:
               raise SystemExit("Stage135 conflict review test label changed unexpectedly.")
           conflict_test.write_text(conflict_source.replace(old_conflict_label, new_conflict_label, 1), encoding="utf-8")
           print("PASS: conflict review test matches the existing manager review label.")
+          review_ui_test = Path("tools/test_sync_conflict_review_ui.py")
+          review_ui_source = review_ui_test.read_text(encoding="utf-8")
+          old_manager_guard = 'if("admin".equals(role))root.addView(btn("⚠️ مراجعة تعارضات الأجهزة'
+          new_manager_guard = 'if("admin".equals(role))root.addView(btn(openConflictCount>0?'
+          if review_ui_source.count(old_manager_guard) != 1:
+              raise SystemExit("sync conflict review UI test manager guard changed unexpectedly.")
+          review_ui_test.write_text(review_ui_source.replace(old_manager_guard, new_manager_guard, 1), encoding="utf-8")
+          print("PASS: legacy conflict review test accepts the live-status manager entry.")
 
           # Stage134's scanner regression update is needed when CI rebuilds
           # from the Stage125 base archive and reapplies the historical patches.
