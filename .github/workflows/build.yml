@@ -837,11 +837,11 @@ jobs:
           test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 6
           cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
           test "$(wc -c < "$PATCH_B64")" -eq 16704
-          printf '%s  %s\\n' 'de85683796a7f434f47cdfaf2eaaef9e0c6b3570f888fa00be1f164ff0c94e50' "$PATCH_B64" | sha256sum --check
+          printf '%s  %s\n' 'de85683796a7f434f47cdfaf2eaaef9e0c6b3570f888fa00be1f164ff0c94e50' "$PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\\n' 'c66e981d3ad9a03112d38ac1912aaa2b28c1a38d7766ac0509eb6eab80b7fe8e' "$PATCH_XZ" | sha256sum --check
+          printf '%s  %s\n' 'c66e981d3ad9a03112d38ac1912aaa2b28c1a38d7766ac0509eb6eab80b7fe8e' "$PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\\n' '22701951da0eecc42d3ac32adfc5065020d4380d648b652b77c68d882fcb97de' "$PATCH_FILE" | sha256sum --check
+          printf '%s  %s\n' '22701951da0eecc42d3ac32adfc5065020d4380d648b652b77c68d882fcb97de' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           test -f tools/test_stage135_floating_cart_conflict_state.py
@@ -938,7 +938,7 @@ jobs:
                   "- اجتاز اختبار المصدر الموجه للسلة العائمة والحفاظ على وظائف البيع ومسارات الحفظ والتعليق وشروط أزرار التعارض.",
                   "- يلزم اجتياز مجموعة اختبارات المصدر وGradle وLint والتوقيع في GitHub Actions، ثم تجربة فعلية على SUNMI قبل الاعتماد.",
               ])
-              status.write_text("\\n".join(status_lines) + "\\n", encoding="utf-8")
+              status.write_text("\n".join(status_lines) + "\n", encoding="utf-8")
           print("PASS: release identity advanced to Stage135 / versionCode 207; history preserved.")
           PY
 
