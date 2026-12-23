@@ -799,8 +799,8 @@ jobs:
           printf '%s  %s\n' '8354cab3f15639fb6509b96c8ca1154acc6209f5a81f119dc3cc10fb62a19c7d' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
-          grep -F "versionCode 206" app/build.gradle
-          grep -F "versionName '0.22.42-stage134-responsive-sales-cart'" app/build.gradle
+          grep -F "versionCode 205" app/build.gradle
+          grep -F "versionName '0.22.41-stage133-admin-audit-hardening'" app/build.gradle
           test -f tools/test_sync_bundle_retry_admin_audit_stage133.py
           echo "PASS: the exact reviewed Stage128-to-Stage133 patch was checksum-verified and applied."
       - name: Apply Stage134 responsive sales cart and conflict review patch
