@@ -1016,6 +1016,22 @@ jobs:
           printf '%s  %s\n' '9390dd638c5b84743a6db0d80320cddd16fbda06600f2c23c628214f36748d85' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          # The packaged workflow is the next-stage entry point and must rebuild
+          # from the last stable Stage135 source, then replay Stage136/137 patches.
+          python3 - <<'PY'
+          from pathlib import Path
+          old = "DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip"
+          new = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
+          for name in ("build.yml", ".github/workflows/android-apk.yml"):
+              p = Path(name)
+              if not p.exists():
+                  continue
+              data = p.read_text(encoding="utf-8")
+              if data.count(old) != 1:
+                  raise SystemExit(f"{name}: expected one Stage137 bootstrap archive reference")
+              p.write_text(data.replace(old, new, 1), encoding="utf-8")
+          print("PASS: packaged next-stage workflows bootstrap from the stable Stage135 archive.")
+          PY
           python3 tools/update_stage_release_contracts.py
           python3 tools/test_stage137_cloud_data_reset.py
           python3 tools/test_stage136_realtime_sync_listener.py
