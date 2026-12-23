@@ -841,11 +841,11 @@ jobs:
                   raise SystemExit(f"{path}: expected one exact release anchor, found {count}: {old!r}")
               p.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-          old_name = "0.22.42-stage134-responsive-sales-cart"
+          old_name = "0.22.41-stage133-admin-audit-hardening"
           new_name = "0.22.42-stage134-responsive-sales-cart"
-          old_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
+          old_zip = "DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip"
           new_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
-          replace_once("app/build.gradle", "versionCode 206", "versionCode 206")
+          replace_once("app/build.gradle", "versionCode 205", "versionCode 206")
           replace_once("app/build.gradle", "versionName '" + old_name + "'", "versionName '" + new_name + "'")
           replace_once("tools/verify_source.py",
                        '("versionCode", "205"), ("versionName", "' + old_name + '")',
@@ -882,7 +882,7 @@ jobs:
           set -euo pipefail
           zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip" .
 
-      - name: Upload corrected Stage125 source ZIP
+      - name: Upload Stage134 source ZIP
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.42-STAGE134-SOURCE
