@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.41-stage133-admin-audit-hardening
+name: Build Darwish Store 0.22.42-stage134-responsive-sales-cart
 
 # Release builds are intentionally manual.
 on:
@@ -799,22 +799,94 @@ jobs:
           printf '%s  %s\n' '8354cab3f15639fb6509b96c8ca1154acc6209f5a81f119dc3cc10fb62a19c7d' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
-          grep -F "versionCode 205" app/build.gradle
-          grep -F "versionName '0.22.41-stage133-admin-audit-hardening'" app/build.gradle
+          grep -F "versionCode 206" app/build.gradle
+          grep -F "versionName '0.22.42-stage134-responsive-sales-cart'" app/build.gradle
           test -f tools/test_sync_bundle_retry_admin_audit_stage133.py
           echo "PASS: the exact reviewed Stage128-to-Stage133 patch was checksum-verified and applied."
-      - name: Package Stage133 source
+      - name: Apply Stage134 responsive sales cart and conflict review patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage133-to-stage134"
+          PATCH_B64="$RUNNER_TEMP/stage133-to-stage134.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage133-to-stage134.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage133-to-stage134.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 9
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 11976
+          printf '%s  %s\n' 'bce358fcb928c8dfa59cea8f129a061887c6cc3200892d584a199ad12f1510c1' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '6ba4da60821c8a3bee331acb344f69a8f40800e33e22be97621c694aad99c783' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' 'da2a28d9c8aeacd64e73c8579a54ef8d9717a8d4392dc83a870d098e758f629e' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          test -f tools/test_stage134_inline_cart_conflict_entry.py
+          echo "PASS: Stage134 source patch verified and applied."
+
+      - name: Advance Stage134 release identity
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(path, old, new):
+              p = Path(path)
+              source = p.read_text(encoding="utf-8")
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"{path}: expected one exact release anchor, found {count}: {old!r}")
+              p.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+          old_name = "0.22.42-stage134-responsive-sales-cart"
+          new_name = "0.22.42-stage134-responsive-sales-cart"
+          old_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
+          new_zip = "DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip"
+          replace_once("app/build.gradle", "versionCode 206", "versionCode 206")
+          replace_once("app/build.gradle", "versionName '" + old_name + "'", "versionName '" + new_name + "'")
+          replace_once("tools/verify_source.py",
+                       '("versionCode", "205"), ("versionName", "' + old_name + '")',
+                       '("versionCode", "206"), ("versionName", "' + new_name + '")')
+
+          for p in [Path("build.yml"), *Path(".github/workflows").glob("*.yml")]:
+              if not p.exists():
+                  continue
+              content = p.read_text(encoding="utf-8")
+              content = content.replace(old_name, new_name).replace(old_zip, new_zip)
+              content = content.replace("versionCode='206'", "versionCode='206'")
+              content = content.replace("versionCode 206", "versionCode 206")
+              p.write_text(content, encoding="utf-8")
+
+          status = Path("BUILD_STATUS_AR.txt")
+          if status.exists():
+              status.write_text(
+                  "عِشْرَة عُمْر POS — سجل حالة البناء\n"
+                  "الإصدار: " + new_name + "\n"
+                  "versionCode 206\n"
+                  "قاعدة البيانات: darwish.db — schema 55\n"
+                  "تمت إضافة السلة الجانبية المتجاوبة داخل شاشة البيع، مع إبقاء منطق حفظ الفاتورة وتعليقها كما هو.\n"
+                  "تم تثبيت مدخل مراجعة تعارضات المزامنة للمدير حتى عندما لا توجد تعارضات.\n"
+                  "فحوص المصدر الموجهة نجحت؛ يلزم اجتياز اختبارات Android والبناء والتوقيع وتجربة جهاز SUNMI قبل اعتماد الإصدار.\n",
+                  encoding="utf-8"
+              )
+          print("PASS: release identity advanced to Stage134 / versionCode 206; source build.yml and workflows aligned.")
+          PY
+
+      - name: Package Stage134 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip" .
 
       - name: Upload corrected Stage125 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.41-STAGE133-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.41_STAGE133_ADMIN_AUDIT_HARDENING_SOURCE.zip
+          name: DARWISH-STORE-0.22.42-STAGE134-SOURCE
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.42_STAGE134_RESPONSIVE_SALES_CART_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -855,7 +927,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT
+          name: DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -960,7 +1032,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='205' versionName='0.22.41-stage133-admin-audit-hardening'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='206' versionName='0.22.42-stage134-responsive-sales-cart'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -968,7 +1040,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK-RELEASE
+          name: DARWISH-STORE-0.22.42-stage134-responsive-sales-cart-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
