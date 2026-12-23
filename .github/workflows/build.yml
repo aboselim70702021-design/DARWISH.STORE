@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.43-stage135-floating-cart
+name: Build Darwish Store 0.22.44-stage136-realtime-sync
 
 # Release builds are intentionally manual.
 on:
@@ -902,9 +902,9 @@ jobs:
               ("versionCode='205'", "versionCode='207'"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-APK",
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
-              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.43-STAGE135-SOURCE"),
+              ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.44-STAGE136-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.43-stage135-floating-cart-LINT-REPORT"),
+               "DARWISH-STORE-0.22.44-stage136-realtime-sync-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -973,18 +973,42 @@ jobs:
           print("PASS: release identity advanced to Stage135 / versionCode 207; history preserved.")
           PY
 
-      - name: Package Stage135 source
+      - name: Apply verified Stage135-to-Stage136 realtime sync patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage135-to-stage136"
+          PATCH_B64="$RUNNER_TEMP/stage135-to-stage136.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage135-to-stage136.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage135-to-stage136.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 5
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 7256
+          printf '%s  %s\n' 'a85ce00db5b6b809e719e98f0d88917d88ec8c14f1069a539ec7a5079ca8dc22' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '3edca5677a3f04934c85ba6bf272f8e016a5637ea086a2e6a3a7b28a1fdce362' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '10c63b84d29e043aa8e4a1666da9183a4f03cc09ae08a1d85d0820d0583528d6' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/test_stage136_realtime_sync_listener.py
+          grep -F "versionCode 208" app/build.gradle
+          grep -F "versionName '0.22.44-stage136-realtime-sync'" app/build.gradle
+          echo "PASS: Stage136 realtime listener patch verified and applied."
 
-      - name: Upload Stage135 source ZIP
+      - name: Package Stage136 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.44_STAGE136_REALTIME_SYNC_SOURCE.zip" .
+
+      - name: Upload Stage136 source ZIP
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.43-STAGE135-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.44_STAGE136_REALTIME_SYNC_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1130,7 +1154,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='207' versionName='0.22.43-stage135-floating-cart'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='208' versionName='0.22.44-stage136-realtime-sync'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1138,7 +1162,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.43-stage135-floating-cart-APK-RELEASE
+          name: DARWISH-STORE-0.22.44-stage136-realtime-sync-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
