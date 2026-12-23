@@ -1,9 +1,11 @@
-name: Build Darwish Store 0.22.45-stage137-cloud-reset
+name: Build Darwish Store 0.22.46-stage138-sync-read-optimization
 
-# Release builds are intentionally manual.
+# Pull requests run the complete verification build; main releases remain explicit.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
 
 permissions:
@@ -904,7 +906,7 @@ jobs:
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT"),
+               "DARWISH-STORE-0.22.46-stage138-sync-read-optimization-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -1020,7 +1022,7 @@ jobs:
           # from the last stable Stage135 source, then replay Stage136/137 patches.
           python3 - <<'PY'
           from pathlib import Path
-          old = "DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip"
+          old = "DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip"
           new = "DARWISH_STORE_0.22.43_STAGE135_FLOATING_CART_SOURCE.zip"
           for name in ("build.yml", ".github/workflows/build.yml", ".github/workflows/android-apk.yml"):
               p = Path(name)
@@ -1074,18 +1076,45 @@ jobs:
           print("PASS: realtime listener test now verifies the bounded 250-event feed.")
           PY
 
-      - name: Package Stage137 source
+      - name: Apply Stage137-to-Stage138 sync read optimization
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage137-to-stage138"
+          PATCH_B64="$RUNNER_TEMP/stage137-to-stage138.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage137-to-stage138.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage137-to-stage138.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 1
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 10416
+          printf '%s  %s\n' '4ce4cfbeb1d5d161eff1911ab0ee6b82fd09ced4f6ef9cca7c3fe02e8d65728f' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'ba62c56e013456decaffc31d2efdac79757691db724fdf4c69fa65a81d576d4c' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '4771be31a118f5b62b28c80588c0549da6da3f7fd1d9bc8559477aebe012fa33' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/update_stage_release_contracts.py
+          python3 tools/test_stage138_sync_read_optimization.py
+          python3 tools/test_sync_realtime_delivery.py
+          python3 tools/test_sync_download_retry.py
+          grep -F "versionCode 210" app/build.gradle
+          grep -F "versionName '0.22.46-stage138-sync-read-optimization'" app/build.gradle
+          echo "PASS: Stage138 event-driven read optimization and compatibility guards applied."
+
+      - name: Package Stage138 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip" .
 
       - name: Upload Stage137 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-STAGE137-CLOUD-RESET-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip
+          name: DARWISH-STORE-0.22.46-STAGE138-SYNC-READ-OPTIMIZATION-SOURCE
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1126,7 +1155,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT
+          name: DARWISH-STORE-0.22.46-stage138-sync-read-optimization-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1231,7 +1260,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='209' versionName='0.22.45-stage137-cloud-reset'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='210' versionName='0.22.46-stage138-sync-read-optimization'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1239,7 +1268,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-APK-RELEASE
+          name: DARWISH-STORE-0.22.46-stage138-sync-read-optimization-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
