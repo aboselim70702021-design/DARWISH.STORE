@@ -1063,6 +1063,15 @@ jobs:
           )
           p.write_text(source, encoding="utf-8")
           print("PASS: immutable-event test now preserves payload immutability and verifies owner-only reset deletion.")
+
+          realtime = Path("tools/test_sync_realtime_delivery.py")
+          realtime_source = realtime.read_text(encoding="utf-8")
+          old_listener_contract = 'require("Query.Direction.DESCENDING" in CLOUD and ".limit(1)" in CLOUD,"listener must observe only the latest event")'
+          new_listener_contract = 'require("Query.Direction.DESCENDING" in CLOUD and ".limit(250)" in CLOUD,"listener must observe a bounded window of 250 recent events")'
+          if realtime_source.count(old_listener_contract) != 1:
+              raise SystemExit("Expected exactly one obsolete single-event listener assertion; refusing an ambiguous test edit.")
+          realtime.write_text(realtime_source.replace(old_listener_contract, new_listener_contract, 1), encoding="utf-8")
+          print("PASS: realtime listener test now verifies the bounded 250-event feed.")
           PY
 
       - name: Package Stage137 source
