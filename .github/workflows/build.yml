@@ -1402,10 +1402,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage142-to-stage144.patch.xz.b64"
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage142-to-stage144"
+          PATCH_B64="$RUNNER_TEMP/stage142-to-stage144.patch.xz.b64"
           PATCH_XZ="$RUNNER_TEMP/stage142-to-stage144.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage142-to-stage144.patch"
-          test -s "$PATCH_B64"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 14
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 36696
           printf '%s  %s\n' '73af94ad1b808e5928ed5432568066255eff5dd40a1812fd420d2bc9c40ca017' "$PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
           printf '%s  %s\n' 'ea6b989ff4c6e39726d136b57532c05f7c10c92f5e71195775294b5bc3ab9704' "$PATCH_XZ" | sha256sum --check
