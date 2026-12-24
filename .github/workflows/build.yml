@@ -1237,7 +1237,7 @@ jobs:
           cloud = replace_once(
               cloud,
               '        String priorHoldDecision = readMetadata(db, "cloud_reset_hold_local_data");',
-              '        // Keep pending local outbox records untouched until cloud deletion fully succeeds.\\n        String priorHoldDecision = readMetadata(db, "cloud_reset_hold_local_data");',
+              '        // Keep pending local outbox records untouched until cloud deletion fully succeeds.\n        String priorHoldDecision = readMetadata(db, "cloud_reset_hold_local_data");',
               "Cloud reset preserves local outbox until remote cleanup succeeds"
           )
           cloud_helpers = '''    private static boolean isIdentityOnlyAuditAction(String action) {
