@@ -1,6 +1,6 @@
-name: Build Darwish Store 0.22.45-stage137-cloud-reset
+name: Build Darwish Store 0.22.48-stage140-cloud-reset-diagnostics
 
-# Release builds are manually dispatchable; pull requests run the same guarded verification pipeline.
+# Pull requests run the complete verification build; main releases remain explicit.
 on:
   workflow_dispatch:
   push:
@@ -906,7 +906,7 @@ jobs:
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT"),
+               "DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -1076,18 +1076,109 @@ jobs:
           print("PASS: realtime listener test now verifies the bounded 250-event feed.")
           PY
 
-      - name: Package Stage137 source
+      - name: Apply Stage137-to-Stage138 sync read optimization
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage137-to-stage138"
+          PATCH_B64="$RUNNER_TEMP/stage137-to-stage138.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage137-to-stage138.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage137-to-stage138.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 1
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 10416
+          printf '%s  %s\n' '4ce4cfbeb1d5d161eff1911ab0ee6b82fd09ced4f6ef9cca7c3fe02e8d65728f' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'ba62c56e013456decaffc31d2efdac79757691db724fdf4c69fa65a81d576d4c' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '4771be31a118f5b62b28c80588c0549da6da3f7fd1d9bc8559477aebe012fa33' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/update_stage_release_contracts.py
+          python3 tools/test_stage138_sync_read_optimization.py
+          python3 tools/test_sync_realtime_delivery.py
+          python3 tools/test_sync_download_retry.py
+          grep -F "versionCode 210" app/build.gradle
+          grep -F "versionName '0.22.46-stage138-sync-read-optimization'" app/build.gradle
+          echo "PASS: Stage138 event-driven read optimization and compatibility guards applied."
 
-      - name: Upload Stage137 source ZIP
+      - name: Apply Stage138-to-Stage139 inline conflict decisions
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage138-to-stage139"
+          PATCH_B64="$RUNNER_TEMP/stage138-to-stage139.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage138-to-stage139.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage138-to-stage139.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 28508
+          printf '%s  %s\n' '893066479ea03ec9779b4475d45d5cb749e128d3b50f5bd25b1944085d4f7129' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' '9174e376f9526c318842678354a9cfe854d3398ae9e433f7e6b64614784ea673' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+
+          BUILD_PATCH_B64="$PATCH_PARTS/build-workflow.patch.xz.b64"
+          BUILD_PATCH_XZ="$RUNNER_TEMP/stage139-build-workflow.patch.xz"
+          BUILD_PATCH_FILE="$RUNNER_TEMP/stage139-build-workflow.patch"
+          test "$(wc -c < "$BUILD_PATCH_B64")" -eq 1176
+          printf '%s  %s\n' 'b3a336b6dcb16fa36249e1c4cadd225a08b40d2354f7eb3d1ba41f7a02fe54eb' "$BUILD_PATCH_B64" | sha256sum --check
+          base64 --decode "$BUILD_PATCH_B64" > "$BUILD_PATCH_XZ"
+          printf '%s  %s\n' 'df79de3c3fc0b6f1dfc33952cd7f9b846de73c531151effe6b2446a9ad1908a3' "$BUILD_PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$BUILD_PATCH_XZ" > "$BUILD_PATCH_FILE"
+          printf '%s  %s\n' 'a37e8763774e19cb3d6d51bee47231aae3e30fdba9b1aa0c95bbcd8dce4b57be' "$BUILD_PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$BUILD_PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$BUILD_PATCH_FILE"
+          # Full verify_source.py runs later after Pillow is installed.
+          python3 tools/test_sync_conflict_inline_decisions_stage139.py
+          grep -F "versionCode 211" app/build.gradle
+          grep -F "versionName '0.22.47-stage139-inline-conflict-decisions'" app/build.gradle
+          echo "PASS: Stage139 inline conflict decisions and append-only admin audit patch applied."
+
+
+      - name: Apply Stage139-to-Stage140 cloud reset diagnostics
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage139-to-stage140"
+          PATCH_B64="$RUNNER_TEMP/stage139-to-stage140.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage139-to-stage140.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage139-to-stage140.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 5
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 31320
+          printf '%s  %s\n' 'f6a099ef5cd9423bd480aeb03722f4092dfd23fc473e31febda81032b44a22f2' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'b6114b9c1f644a798e001c33a98796c619ea2b46c2cb3d50f74988f4a394a124' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '461c50f8e1a229391769eedd85d33c76fd86387a28ac9b642fd9540ab95c5bb4' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/test_cloud_reset_storage_diagnostics_stage140.py
+          python3 tools/test_stage137_cloud_data_reset.py
+          grep -F "versionCode 212" app/build.gradle
+          grep -F "versionName '0.22.48-stage140-cloud-reset-diagnostics'" app/build.gradle
+          echo "PASS: Stage140 per-object Storage deletion diagnostics and cloud-only reset guards applied."
+
+
+      - name: Package Stage140 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip" .
+
+      - name: Upload Stage140 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-STAGE137-CLOUD-RESET-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.45_STAGE137_CLOUD_RESET_SOURCE.zip
+          name: DARWISH-STORE-0.22.48-STAGE140-CLOUD-RESET-DIAGNOSTICS-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1128,7 +1219,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-LINT-REPORT
+          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1233,7 +1324,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='209' versionName='0.22.45-stage137-cloud-reset'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='212' versionName='0.22.48-stage140-cloud-reset-diagnostics'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1241,7 +1332,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.45-stage137-cloud-reset-APK-RELEASE
+          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
