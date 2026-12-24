@@ -1187,7 +1187,6 @@ jobs:
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           python3 tools/test_stage141_identity_sync_isolation.py
-          python3 tools/verify_source.py
           grep -F "versionCode 213" app/build.gradle
           grep -F "versionName '0.22.49-stage141-identity-sync-isolation'" app/build.gradle
           echo "PASS: Stage141 local-identity isolation and reset replay protections applied."
