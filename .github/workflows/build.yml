@@ -1122,6 +1122,18 @@ jobs:
           printf '%s  %s\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+
+          BUILD_PATCH_B64="$PATCH_PARTS/build-workflow.patch.xz.b64"
+          BUILD_PATCH_XZ="$RUNNER_TEMP/stage139-build-workflow.patch.xz"
+          BUILD_PATCH_FILE="$RUNNER_TEMP/stage139-build-workflow.patch"
+          test "$(wc -c < "$BUILD_PATCH_B64")" -eq 1176
+          printf '%s  %s\n' 'b3a336b6dcb16fa36249e1c4cadd225a08b40d2354f7eb3d1ba41f7a02fe54eb' "$BUILD_PATCH_B64" | sha256sum --check
+          base64 --decode "$BUILD_PATCH_B64" > "$BUILD_PATCH_XZ"
+          printf '%s  %s\n' 'df79de3c3fc0b6f1dfc33952cd7f9b846de73c531151effe6b2446a9ad1908a3' "$BUILD_PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$BUILD_PATCH_XZ" > "$BUILD_PATCH_FILE"
+          printf '%s  %s\n' 'a37e8763774e19cb3d6d51bee47231aae3e30fdba9b1aa0c95bbcd8dce4b57be' "$BUILD_PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$BUILD_PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$BUILD_PATCH_FILE"
           # Full verify_source.py runs later after Pillow is installed.
           python3 tools/test_sync_conflict_inline_decisions_stage139.py
           grep -F "versionCode 211" app/build.gradle
