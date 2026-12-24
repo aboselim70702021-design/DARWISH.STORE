@@ -1186,7 +1186,130 @@ jobs:
           printf '%s  %s\n' '12f1b3a81c9c370c6962a652ba2d25a7d510d4fa1922b86de01b9e246c039651' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(source, old, new, label):
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"{label}: expected one anchor, found {count}: {old[:100]!r}")
+              return source.replace(old, new, 1)
+
+          identity_actions = """(action='تسجيل دخول' OR action LIKE 'تسجيل خروج%' OR action LIKE 'تغيير كلمة المرور%' OR action LIKE 'إنشاء مستخدم جديد:%' OR action LIKE 'تعديل بيانات المستخدم:%' OR action LIKE 'إيقاف المستخدم %' OR action LIKE 'تفعيل المستخدم %' OR action LIKE 'تعديل الصلاحيات التفصيلية للمستخدم %' OR action LIKE 'ربط حساب المدير السحابي%' OR action LIKE 'إنشاء وربط حساب المدير السحابي%')"""
+
+          main_path = Path("app/src/main/java/com/darwish/store/MainActivity.java")
+          main = main_path.read_text(encoding="utf-8")
+          helper = '''  private static boolean isLocalIdentityAuditAction(String action){
+              if(action==null)return false;
+              String a=action.trim();
+              return a.equals("تسجيل دخول") || a.startsWith("تسجيل خروج")
+                  || a.startsWith("تغيير كلمة المرور")
+                  || a.startsWith("إنشاء مستخدم جديد:")
+                  || a.startsWith("تعديل بيانات المستخدم:")
+                  || a.startsWith("إيقاف المستخدم ") || a.startsWith("تفعيل المستخدم ")
+                  || a.startsWith("تعديل الصلاحيات التفصيلية للمستخدم ")
+                  || a.startsWith("ربط حساب المدير السحابي")
+                  || a.startsWith("إنشاء وربط حساب المدير السحابي");
+          }
+
+          '''
+          if "isLocalIdentityAuditAction(String action)" not in main:
+              main = replace_once(main, "  boolean audit(String action){", helper + "  boolean audit(String action){", "MainActivity audit helper")
+          main = replace_once(
+              main,
+              '      v.put("sync_uuid",java.util.UUID.randomUUID().toString().replace("-",""));',
+              '      if(!isLocalIdentityAuditAction(action))v.put("sync_uuid",java.util.UUID.randomUUID().toString().replace("-",""));',
+              "MainActivity audit UUID"
+          )
+          outbox_anchor = '          d.delete("sync_outbox","entity_type IN (?,?)",new String[]{"users","user_permissions"});'
+          outbox_insert = outbox_anchor + '''
+                    if(hasTable(d,"audit_log")&&hasColumn(d,"audit_log","sync_uuid")){
+                      d.execSQL("DELETE FROM sync_outbox WHERE entity_type='audit_log' AND (bundle_id IS NULL OR bundle_id='') AND entity_id IN (SELECT sync_uuid FROM audit_log WHERE ''' + identity_actions + ''' AND IFNULL(sync_uuid,'')<>'')");
+                    }'''
+          main = replace_once(main, outbox_anchor, outbox_insert, "MainActivity identity outbox purge")
+          inbox_anchor = "          d.execSQL(\"UPDATE sync_inbox SET payload_json=NULL,last_error='identity_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type IN ('users','user_permissions')\");"
+          inbox_insert = inbox_anchor + '''
+                    d.execSQL("UPDATE sync_inbox SET payload_json=NULL,last_error='identity_audit_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type='audit_log' AND payload_json IS NOT NULL AND ''' + identity_actions + '''");
+          main = replace_once(main, inbox_anchor, inbox_insert, "MainActivity identity audit inbox quarantine")
+          main_path.write_text(main, encoding="utf-8")
+
+          cloud_path = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
+          cloud = cloud_path.read_text(encoding="utf-8")
+          cloud_helpers = '''    private static boolean isIdentityOnlyAuditAction(String action) {
+              if(action==null)return false;
+              String a=action.trim();
+              return a.equals("تسجيل دخول") || a.startsWith("تسجيل خروج")
+                  || a.startsWith("تغيير كلمة المرور")
+                  || a.startsWith("إنشاء مستخدم جديد:")
+                  || a.startsWith("تعديل بيانات المستخدم:")
+                  || a.startsWith("إيقاف المستخدم ") || a.startsWith("تفعيل المستخدم ")
+                  || a.startsWith("تعديل الصلاحيات التفصيلية للمستخدم ")
+                  || a.startsWith("ربط حساب المدير السحابي")
+                  || a.startsWith("إنشاء وربط حساب المدير السحابي");
+          }
+
+          private static boolean isIdentityOnlyAuditEvent(String table, Object payload) {
+              if(!"audit_log".equals(table) || payload==null)return false;
+              try {
+                  Object actionValue=null;
+                  if(payload instanceof Map) actionValue=((Map<?,?>)payload).get("action");
+                  else if(payload instanceof String) actionValue=new JSONObject((String)payload).opt("action");
+                  return isIdentityOnlyAuditAction(actionValue==null?"":String.valueOf(actionValue));
+              } catch(Exception ignored) { return false; }
+          }
+
+          private static boolean isIgnoredIdentityInboxEvent(String table,String payload) {
+              return isLegacyIdentityEvent(table) ||
+                  ("audit_log".equals(table) && (payload==null || payload.trim().isEmpty() || isIdentityOnlyAuditEvent(table,payload)));
+          }
+
+          '''
+          cloud = replace_once(cloud, "    private static boolean isLegacyIdentityEvent(String table) {", cloud_helpers + "    private static boolean isLegacyIdentityEvent(String table) {", "CloudSyncManager identity audit helpers")
+          cloud = replace_once(cloud, "boolean legacyIdentity = isLegacyIdentityEvent(entityType);", "boolean legacyIdentity = isLegacyIdentityEvent(entityType) || isIdentityOnlyAuditEvent(entityType, doc.get(\"payload\"));", "CloudSyncManager incoming identity classification")
+          cloud = replace_once(cloud, "if (isLegacyIdentityEvent(e.table)) continue;", "if (isIgnoredIdentityInboxEvent(e.table,e.payload)) continue;", "CloudSyncManager bundle identity no-op")
+          cloud = replace_once(cloud, "if (isLegacyIdentityEvent(e.table)) {", "if (isIgnoredIdentityInboxEvent(e.table,e.payload)) {", "CloudSyncManager inbox identity quarantine")
+          cloud = cloud.replace("مزامنة حسابات المستخدمين والصلاحيات محلية فقط", "سجلات الهوية وكلمات المرور وجلسات الدخول محلية فقط")
+          cloud_path.write_text(cloud, encoding="utf-8")
+
+          test = Path("tools/test_stage141_identity_audit_local_only.py")
+          test.write_text('''#!/usr/bin/env python3
+          from pathlib import Path
+          MAIN=Path("app/src/main/java/com/darwish/store/MainActivity.java").read_text(encoding="utf-8")
+          CLOUD=Path("app/src/main/java/com/darwish/store/CloudSyncManager.java").read_text(encoding="utf-8")
+          def need(ok,msg):
+              if not ok: raise SystemExit("FAIL: "+msg)
+          audit=MAIN[MAIN.index("boolean audit(String action){"):MAIN.index("void auditScreen(){")]
+          need("if(!isLocalIdentityAuditAction(action))" in audit, "identity/session audit rows stay local")
+          need("entity_type='audit_log'" in MAIN and "identity_audit_sync_disabled" in MAIN, "old identity audit envelopes are quarantined")
+          need("isIdentityOnlyAuditEvent(entityType, doc.get(\\"payload\\"))" in CLOUD, "incoming identity audit event is classified before inbox storage")
+          need("isIgnoredIdentityInboxEvent(e.table,e.payload)" in CLOUD, "identity audit is skipped in standalone and bundle replay")
+          need('"sale_heads"' in CLOUD and '"journal_entries"' in CLOUD, "business and financial sync remain enabled")
+          print("PASS: sign-in, password, user-management audit remains local; business audit and financial sync remain enabled")
+          ''', encoding="utf-8")
+
+          replacements = [
+              ("DATABASE_SCHEMA_VERSION=55", "DATABASE_SCHEMA_VERSION=56"),
+              ("versionCode='212'", "versionCode='213'"),
+              ("versionCode 212", "versionCode 213"),
+              ("0.22.48-stage140-cloud-reset-diagnostics", "0.22.49-stage141-identity-sync-isolation"),
+              ("0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS", "0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION"),
+              ("DARWISH-STORE-0.22.48-STAGE140-CLOUD-RESET-DIAGNOSTICS", "DARWISH-STORE-0.22.49-STAGE141-IDENTITY-SYNC-ISOLATION"),
+              ("DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics", "DARWISH-STORE-0.22.49-stage141-identity-sync-isolation"),
+              ("ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS", "ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION"),
+          ]
+          changed_files=0
+          for path in Path("tools").glob("test_*.py"):
+              source=path.read_text(encoding="utf-8")
+              updated=source
+              for old,new in replacements:
+                  updated=updated.replace(old,new)
+              if updated!=source:
+                  path.write_text(updated,encoding="utf-8")
+                  changed_files+=1
+          print(f"PASS: updated prior regression version pins in {changed_files} source tests.")
+          PY
           python3 tools/test_stage141_identity_sync_isolation.py
+          python3 tools/test_stage141_identity_audit_local_only.py
           grep -F "versionCode 213" app/build.gradle
           grep -F "versionName '0.22.49-stage141-identity-sync-isolation'" app/build.gradle
           echo "PASS: Stage141 local-identity isolation and reset replay protections applied."
