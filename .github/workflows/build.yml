@@ -1099,8 +1099,8 @@ jobs:
           python3 tools/test_stage138_sync_read_optimization.py
           python3 tools/test_sync_realtime_delivery.py
           python3 tools/test_sync_download_retry.py
-          grep -F "versionCode 211" app/build.gradle
-          grep -F "versionName '0.22.47-stage139-inline-conflict-decisions'" app/build.gradle
+          grep -F "versionCode 210" app/build.gradle
+          grep -F "versionName '0.22.46-stage138-sync-read-optimization'" app/build.gradle
           echo "PASS: Stage138 event-driven read optimization and compatibility guards applied."
 
       - name: Apply Stage138-to-Stage139 inline conflict decisions
