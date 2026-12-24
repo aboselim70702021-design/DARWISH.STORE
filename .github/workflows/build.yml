@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.47-stage139-inline-conflict-decisions
+name: Build Darwish Store 0.22.48-stage140-cloud-reset-diagnostics
 
 # Pull requests run the complete verification build; main releases remain explicit.
 on:
@@ -906,7 +906,7 @@ jobs:
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-LINT-REPORT"),
+               "DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -1141,18 +1141,44 @@ jobs:
           echo "PASS: Stage139 inline conflict decisions and append-only admin audit patch applied."
 
 
-      - name: Package Stage139 source
+      - name: Apply Stage139-to-Stage140 cloud reset diagnostics
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.47_STAGE139_INLINE_CONFLICT_DECISIONS_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage139-to-stage140"
+          PATCH_B64="$RUNNER_TEMP/stage139-to-stage140.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage139-to-stage140.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage139-to-stage140.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 5
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 31224
+          printf '%s  %s\\n' '759dc9da6ce02deb6754167528960642d30ff55e19e1f86e25dc4d6b83dee6ce' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\\n' '04988ff46cd6cb7861eb931fba4e7868239590e7b3b44963d9b38abfaa43dfcd' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\\n' 'e26bd5e873cf8e2b511d06a25f2203be13abc9f5fc2b20438cac4b8716b0c845' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/test_cloud_reset_storage_diagnostics_stage140.py
+          python3 tools/test_stage137_cloud_data_reset.py
+          grep -F "versionCode 212" app/build.gradle
+          grep -F "versionName '0.22.48-stage140-cloud-reset-diagnostics'" app/build.gradle
+          echo "PASS: Stage140 per-object Storage deletion diagnostics and cloud-only reset guards applied."
 
-      - name: Upload Stage139 source ZIP
+
+      - name: Package Stage140 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip" .
+
+      - name: Upload Stage140 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.47-STAGE139-INLINE-CONFLICT-DECISIONS-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.47_STAGE139_INLINE_CONFLICT_DECISIONS_SOURCE.zip
+          name: DARWISH-STORE-0.22.48-STAGE140-CLOUD-RESET-DIAGNOSTICS-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1193,7 +1219,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-LINT-REPORT
+          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1298,7 +1324,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='211' versionName='0.22.47-stage139-inline-conflict-decisions'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='212' versionName='0.22.48-stage140-cloud-reset-diagnostics'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1306,7 +1332,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-APK-RELEASE
+          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
