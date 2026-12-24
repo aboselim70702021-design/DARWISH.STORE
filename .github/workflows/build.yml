@@ -1376,6 +1376,18 @@ jobs:
                   changed += 1
           print(f"PASS: aligned {changed} prior source tests with Stage142/versionCode 214")
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/darwish/store/MainActivity.java")
+          source = p.read_text(encoding="utf-8")
+          old = "الجهاز.\n\nلن يُحذف حساب Firebase"
+          new = "الجهاز.\\n\\nلن يُحذف حساب Firebase"
+          count = source.count(old)
+          if count != 1:
+              raise SystemExit(f"Expected one broken warning-string line break, found {count}; refusing to patch.")
+          p.write_text(source.replace(old, new, 1), encoding="utf-8")
+          print("PASS: repaired escaped newlines in the Arabic cloud-reset warning.")
+          PY
           python3 tools/test_stage142_full_cloud_reset.py
           python3 tools/test_stage137_cloud_data_reset.py
           python3 tools/test_stage141_identity_sync_isolation.py
