@@ -1270,6 +1270,13 @@ jobs:
           cloud = cloud.replace("مزامنة حسابات المستخدمين والصلاحيات محلية فقط", "سجلات الهوية وكلمات المرور وجلسات الدخول محلية فقط")
           cloud_path.write_text(cloud, encoding="utf-8")
 
+          stage_test = Path("tools/test_stage141_identity_sync_isolation.py")
+          stage_source = stage_test.read_text(encoding="utf-8")
+          old_test = '''need('if (isLegacyIdentityEvent(e.table)) continue;' in CLOUD, 'legacy identity event rows are never replayed')'''
+          new_test = '''need('if (isIgnoredIdentityInboxEvent(e.table,e.payload)) continue;' in CLOUD, 'legacy identity and identity-only audit event rows are never replayed')'''
+          stage_source = replace_once(stage_source, old_test, new_test, "Stage141 identity inbox regression contract")
+          stage_test.write_text(stage_source, encoding="utf-8")
+
           test = Path("tools/test_stage141_identity_audit_local_only.py")
           test.write_text('''#!/usr/bin/env python3
           from pathlib import Path
