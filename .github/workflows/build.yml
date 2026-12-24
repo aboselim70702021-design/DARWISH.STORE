@@ -1226,7 +1226,8 @@ jobs:
           outbox_insert = outbox_anchor + '\n                    if(hasTable(d,"audit_log")&&hasColumn(d,"audit_log","sync_uuid")){\n                      d.execSQL("' + outbox_sql + '");\n                    }'
           main = replace_once(main, outbox_anchor, outbox_insert, "MainActivity identity outbox purge")
           inbox_anchor = "          d.execSQL(\"UPDATE sync_inbox SET payload_json=NULL,last_error='identity_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type IN ('users','user_permissions')\");"
-          inbox_sql = "UPDATE sync_inbox SET payload_json=NULL,last_error='identity_audit_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type='audit_log' AND payload_json IS NOT NULL AND " + identity_actions
+          identity_payload_actions = "(payload_json LIKE '%تسجيل دخول%' OR payload_json LIKE '%تسجيل خروج%' OR payload_json LIKE '%تغيير كلمة المرور%' OR payload_json LIKE '%إنشاء مستخدم جديد:%' OR payload_json LIKE '%تعديل بيانات المستخدم:%' OR payload_json LIKE '%إيقاف المستخدم %' OR payload_json LIKE '%تفعيل المستخدم %' OR payload_json LIKE '%تعديل الصلاحيات التفصيلية للمستخدم %' OR payload_json LIKE '%ربط حساب المدير السحابي%' OR payload_json LIKE '%إنشاء وربط حساب المدير السحابي%')"
+          inbox_sql = "UPDATE sync_inbox SET payload_json=NULL,last_error='identity_audit_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type='audit_log' AND payload_json IS NOT NULL AND " + identity_payload_actions
           inbox_insert = inbox_anchor + '\n                    d.execSQL("' + inbox_sql + '");'
           main = replace_once(main, inbox_anchor, inbox_insert, "MainActivity identity audit inbox quarantine")
           main_path.write_text(main, encoding="utf-8")
