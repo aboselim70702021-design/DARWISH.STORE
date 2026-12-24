@@ -1122,7 +1122,7 @@ jobs:
           printf '%s  %s\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
-          python3 tools/verify_source.py
+          # Full verify_source.py runs later after Pillow is installed.
           python3 tools/test_sync_conflict_inline_decisions_stage139.py
           grep -F "versionCode 211" app/build.gradle
           grep -F "versionName '0.22.47-stage139-inline-conflict-decisions'" app/build.gradle
