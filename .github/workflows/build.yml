@@ -1,10 +1,10 @@
-name: Build Darwish Store 0.22.48-stage140-cloud-reset-diagnostics
+name: Build Darwish Store 0.22.50-stage142-full-cloud-reset
 
 # Pull requests run the complete verification build; main releases remain explicit.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, stage142-full-cloud-reset-password]
   pull_request:
     branches: [main]
 
@@ -1336,18 +1336,65 @@ jobs:
           grep -F "versionName '0.22.49-stage141-identity-sync-isolation'" app/build.gradle
           echo "PASS: Stage141 local-identity isolation and reset replay protections applied."
 
-      - name: Package Stage141 source
+      - name: Apply Stage142 full cloud reset patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage141-to-stage142"
+          PATCH_B64="$RUNNER_TEMP/stage142.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage142.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage142.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 16704
+          printf '%s  %s\n' 'cc9eb5f032bb308bc5f00a57d2a499e303461dc2c3d139bdc5c3bdd7e6239' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'f8f2b5b5ff2602fb2945b962f4773a544a1e824f74a01b04b9b9e826567540b4' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '36205aa230f5bdf4b803991b94c0bece51429749a3ecf1595aa20d357c569fe5' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          rm -f app/src/main/java/com/darwish/store/CloudSyncManager.java.orig tools/test_cloud_reset_storage_diagnostics_stage140.py.orig
+          python3 - <<'PY'
+          from pathlib import Path
+          replacements = (
+              ("versionCode='213'", "versionCode='214'"),
+              ("versionCode 213", "versionCode 214"),
+              ("0.22.49-stage141-identity-sync-isolation", "0.22.50-stage142-full-cloud-reset"),
+              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip"),
+              ("DARWISH-STORE-0.22.49-stage141-identity-sync-isolation", "DARWISH-STORE-0.22.50-stage142-full-cloud-reset"),
+          )
+          changed = 0
+          for path in Path("tools").glob("test_*.py"):
+              original = path.read_text(encoding="utf-8")
+              updated = original
+              for old, new in replacements:
+                  updated = updated.replace(old, new)
+              if updated != original:
+                  path.write_text(updated, encoding="utf-8")
+                  changed += 1
+          print(f"PASS: aligned {changed} prior source tests with Stage142/versionCode 214")
+          PY
+          python3 tools/test_stage142_full_cloud_reset.py
+          python3 tools/test_stage137_cloud_data_reset.py
+          python3 tools/test_stage141_identity_sync_isolation.py
+          grep -F "versionCode 214" app/build.gradle
+          grep -F "versionName '0.22.50-stage142-full-cloud-reset'" app/build.gradle
+          echo "PASS: Stage142 full cloud reset patch applied and verified."
 
-      - name: Upload Stage141 source ZIP
+      - name: Package Stage142 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip" .
+
+      - name: Upload Stage142 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.49-STAGE141-IDENTITY-SYNC-ISOLATION-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip
+          name: DARWISH-STORE-0.22.50-STAGE142-FULL-CLOUD-RESET-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1388,7 +1435,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.49-stage141-identity-sync-isolation-LINT-REPORT
+          name: DARWISH-STORE-0.22.50-stage142-full-cloud-reset-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1493,7 +1540,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='213' versionName='0.22.49-stage141-identity-sync-isolation'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='214' versionName='0.22.50-stage142-full-cloud-reset'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1501,7 +1548,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.49-stage141-identity-sync-isolation-APK-RELEASE
+          name: DARWISH-STORE-0.22.50-stage142-full-cloud-reset-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
