@@ -1152,12 +1152,12 @@ jobs:
           PATCH_FILE="$RUNNER_TEMP/stage139-to-stage140.patch"
           test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 5
           cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
-          test "$(wc -c < "$PATCH_B64")" -eq 31224
-          printf '%s  %s\n' '759dc9da6ce02deb6754167528960642d30ff55e19e1f86e25dc4d6b83dee6ce' "$PATCH_B64" | sha256sum --check
+          test "$(wc -c < "$PATCH_B64")" -eq 31320
+          printf '%s  %s\n' 'f6a099ef5cd9423bd480aeb03722f4092dfd23fc473e31febda81032b44a22f2' "$PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\n' '04988ff46cd6cb7861eb931fba4e7868239590e7b3b44963d9b38abfaa43dfcd' "$PATCH_XZ" | sha256sum --check
+          printf '%s  %s\n' 'b6114b9c1f644a798e001c33a98796c619ea2b46c2cb3d50f74988f4a394a124' "$PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\n' 'e26bd5e873cf8e2b511d06a25f2203be13abc9f5fc2b20438cac4b8716b0c845' "$PATCH_FILE" | sha256sum --check
+          printf '%s  %s\n' '461c50f8e1a229391769eedd85d33c76fd86387a28ac9b642fd9540ab95c5bb4' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           python3 tools/test_cloud_reset_storage_diagnostics_stage140.py
