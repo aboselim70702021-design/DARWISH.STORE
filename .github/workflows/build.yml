@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.46-stage138-sync-read-optimization
+name: Build Darwish Store 0.22.47-stage139-inline-conflict-decisions
 
 # Pull requests run the complete verification build; main releases remain explicit.
 on:
@@ -906,7 +906,7 @@ jobs:
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.46-stage138-sync-read-optimization-LINT-REPORT"),
+               "DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -1099,22 +1099,48 @@ jobs:
           python3 tools/test_stage138_sync_read_optimization.py
           python3 tools/test_sync_realtime_delivery.py
           python3 tools/test_sync_download_retry.py
-          grep -F "versionCode 210" app/build.gradle
-          grep -F "versionName '0.22.46-stage138-sync-read-optimization'" app/build.gradle
+          grep -F "versionCode 211" app/build.gradle
+          grep -F "versionName '0.22.47-stage139-inline-conflict-decisions'" app/build.gradle
           echo "PASS: Stage138 event-driven read optimization and compatibility guards applied."
 
-      - name: Package Stage138 source
+      - name: Apply Stage138-to-Stage139 inline conflict decisions
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage138-to-stage139"
+          PATCH_B64="$RUNNER_TEMP/stage138-to-stage139.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage138-to-stage139.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage138-to-stage139.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 28508
+          printf '%s  %s\\n' '893066479ea03ec9779b4475d45d5cb749e128d3b50f5bd25b1944085d4f7129' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\\n' '9174e376f9526c318842678354a9cfe854d3398ae9e433f7e6b64614784ea673' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/verify_source.py
+          python3 tools/test_sync_conflict_inline_decisions_stage139.py
+          grep -F "versionCode 211" app/build.gradle
+          grep -F "versionName '0.22.47-stage139-inline-conflict-decisions'" app/build.gradle
+          echo "PASS: Stage139 inline conflict decisions and append-only admin audit patch applied."
 
-      - name: Upload Stage137 source ZIP
+
+      - name: Package Stage139 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/DARWISH_STORE_0.22.47_STAGE139_INLINE_CONFLICT_DECISIONS_SOURCE.zip" .
+
+      - name: Upload Stage139 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.46-STAGE138-SYNC-READ-OPTIMIZATION-SOURCE
-          path: ${{ github.workspace }}/DARWISH_STORE_0.22.46_STAGE138_SYNC_READ_OPTIMIZATION_SOURCE.zip
+          name: DARWISH-STORE-0.22.47-STAGE139-INLINE-CONFLICT-DECISIONS-SOURCE
+          path: ${{ github.workspace }}/DARWISH_STORE_0.22.47_STAGE139_INLINE_CONFLICT_DECISIONS_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1155,7 +1181,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.46-stage138-sync-read-optimization-LINT-REPORT
+          name: DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1260,7 +1286,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='210' versionName='0.22.46-stage138-sync-read-optimization'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='210' versionName='0.22.47-stage139-inline-conflict-decisions'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1268,7 +1294,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.46-stage138-sync-read-optimization-APK-RELEASE
+          name: DARWISH-STORE-0.22.47-stage139-inline-conflict-decisions-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
