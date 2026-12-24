@@ -1,10 +1,12 @@
-name: Build Darwish Store 0.22.50-stage142-full-cloud-reset
+name: Build Darwish Store 0.22.52-stage144-account-workspace-isolation
 
 # Pull requests run the complete verification build; main releases remain explicit.
 on:
   workflow_dispatch:
   push:
     branches: [main, stage142-full-cloud-reset-password]
+    paths:
+      - '.github/patches/stage142-to-stage144/READY'
   pull_request:
     branches: [main]
 
@@ -1362,7 +1364,7 @@ jobs:
               ("versionCode='213'", "versionCode='214'"),
               ("versionCode 213", "versionCode 214"),
               ("0.22.49-stage141-identity-sync-isolation", "0.22.50-stage142-full-cloud-reset"),
-              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip"),
+              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip"),
               ("DARWISH-STORE-0.22.49-stage141-identity-sync-isolation", "DARWISH-STORE-0.22.50-stage142-full-cloud-reset"),
           )
           changed = 0
@@ -1395,18 +1397,38 @@ jobs:
           grep -F "versionName '0.22.50-stage142-full-cloud-reset'" app/build.gradle
           echo "PASS: Stage142 full cloud reset patch applied and verified."
 
-      - name: Package Stage142 source
+      - name: Apply verified Stage142-to-Stage144 source patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip" .
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage142-to-stage144.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage142-to-stage144.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage142-to-stage144.patch"
+          test -s "$PATCH_B64"
+          printf '%s  %s\n' '73af94ad1b808e5928ed5432568066255eff5dd40a1812fd420d2bc9c40ca017' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'ea6b989ff4c6e39726d136b57532c05f7c10c92f5e71195775294b5bc3ab9704' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '926bbb6e4bec03064d2d29d3f6383e0cad1b093d2e08eec7539aa52d0e468256' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          grep -F "versionCode 216" app/build.gradle
+          grep -F "versionName '0.22.52-stage144-account-workspace-isolation'" app/build.gradle
+          echo "PASS: Stage143 storage guard and Stage144 account workspace isolation patch applied."
+
+      - name: Package Stage144 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip" .
 
       - name: Upload Stage142 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.50-STAGE142-FULL-CLOUD-RESET-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip
+          name: DARWISH-STORE-0.22.52-STAGE144-ACCOUNT-WORKSPACE-ISOLATION-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1447,7 +1469,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.50-stage142-full-cloud-reset-LINT-REPORT
+          name: DARWISH-STORE-0.22.52-stage144-account-workspace-isolation-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1552,7 +1574,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='214' versionName='0.22.50-stage142-full-cloud-reset'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='216' versionName='0.22.52-stage144-account-workspace-isolation'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1560,7 +1582,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.50-stage142-full-cloud-reset-APK-RELEASE
+          name: DARWISH-STORE-0.22.52-stage144-account-workspace-isolation-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
