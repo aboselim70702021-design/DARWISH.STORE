@@ -1222,14 +1222,12 @@ jobs:
               "MainActivity audit UUID"
           )
           outbox_anchor = '          d.delete("sync_outbox","entity_type IN (?,?)",new String[]{"users","user_permissions"});'
-          outbox_insert = outbox_anchor + '''
-                    if(hasTable(d,"audit_log")&&hasColumn(d,"audit_log","sync_uuid")){
-                      d.execSQL("DELETE FROM sync_outbox WHERE entity_type='audit_log' AND (bundle_id IS NULL OR bundle_id='') AND entity_id IN (SELECT sync_uuid FROM audit_log WHERE ''' + identity_actions + ''' AND IFNULL(sync_uuid,'')<>'')");
-                    }'''
+          outbox_sql = "DELETE FROM sync_outbox WHERE entity_type='audit_log' AND (bundle_id IS NULL OR bundle_id='') AND entity_id IN (SELECT sync_uuid FROM audit_log WHERE " + identity_actions + " AND IFNULL(sync_uuid,'')<>'')"
+          outbox_insert = outbox_anchor + '\n                    if(hasTable(d,"audit_log")&&hasColumn(d,"audit_log","sync_uuid")){\n                      d.execSQL("' + outbox_sql + '");\n                    }'
           main = replace_once(main, outbox_anchor, outbox_insert, "MainActivity identity outbox purge")
           inbox_anchor = "          d.execSQL(\"UPDATE sync_inbox SET payload_json=NULL,last_error='identity_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type IN ('users','user_permissions')\");"
-          inbox_insert = inbox_anchor + '''
-                    d.execSQL("UPDATE sync_inbox SET payload_json=NULL,last_error='identity_audit_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type='audit_log' AND payload_json IS NOT NULL AND ''' + identity_actions + '''");
+          inbox_sql = "UPDATE sync_inbox SET payload_json=NULL,last_error='identity_audit_sync_disabled',status=CASE WHEN bundle_id IS NULL THEN 'ignored_identity' ELSE status END WHERE entity_type='audit_log' AND payload_json IS NOT NULL AND " + identity_actions
+          inbox_insert = inbox_anchor + '\n                    d.execSQL("' + inbox_sql + '");'
           main = replace_once(main, inbox_anchor, inbox_insert, "MainActivity identity audit inbox quarantine")
           main_path.write_text(main, encoding="utf-8")
 
