@@ -906,7 +906,7 @@ jobs:
                "DARWISH-STORE-0.22.43-stage135-floating-cart-APK"),
               ("DARWISH-STORE-0.22.41-STAGE133-SOURCE", "DARWISH-STORE-0.22.45-STAGE137-SOURCE"),
               ("DARWISH-STORE-0.22.41-stage133-admin-audit-hardening-LINT-REPORT",
-               "DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT"),
+               "DARWISH-STORE-0.22.49-stage141-identity-sync-isolation-LINT-REPORT"),
               (old_zip, new_zip),
           )
           for test in Path("tools").glob("test_*.py"):
@@ -1167,18 +1167,43 @@ jobs:
           echo "PASS: Stage140 per-object Storage deletion diagnostics and cloud-only reset guards applied."
 
 
-      - name: Package Stage140 source
+      - name: Apply Stage141 identity isolation and reset replay protection
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip" .
+          PATCH_PARTS="$GITHUB_WORKSPACE/.github/patches/stage140-to-stage141"
+          PATCH_B64="$RUNNER_TEMP/stage141.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage141.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage141.patch"
+          test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
+          cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
+          test "$(wc -c < "$PATCH_B64")" -eq 22152
+          printf '%s  %s\n' '3502a127a3d678a5a8001068eeacb8f4272f80d9c30cb20d0a973cb68027cfc1' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\n' 'eab414a9016bbee738637d067b0ade5c9f48ca9773eaad0ebee21591873c146a' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\n' '12f1b3a81c9c370c6962a652ba2d25a7d510d4fa1922b86de01b9e246c039651' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/test_stage141_identity_sync_isolation.py
+          python3 tools/verify_source.py
+          grep -F "versionCode 213" app/build.gradle
+          grep -F "versionName '0.22.49-stage141-identity-sync-isolation'" app/build.gradle
+          echo "PASS: Stage141 local-identity isolation and reset replay protections applied."
 
-      - name: Upload Stage140 source ZIP
+      - name: Package Stage141 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip" .
+
+      - name: Upload Stage141 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.48-STAGE140-CLOUD-RESET-DIAGNOSTICS-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.48_STAGE140_CLOUD_RESET_DIAGNOSTICS_SOURCE.zip
+          name: DARWISH-STORE-0.22.49-STAGE141-IDENTITY-SYNC-ISOLATION-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -1219,7 +1244,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-LINT-REPORT
+          name: DARWISH-STORE-0.22.49-stage141-identity-sync-isolation-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -1324,7 +1349,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='212' versionName='0.22.48-stage140-cloud-reset-diagnostics'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='213' versionName='0.22.49-stage141-identity-sync-isolation'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -1332,7 +1357,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.48-stage140-cloud-reset-diagnostics-APK-RELEASE
+          name: DARWISH-STORE-0.22.49-stage141-identity-sync-isolation-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
