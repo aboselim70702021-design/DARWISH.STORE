@@ -7,3 +7,6 @@ patch_sha256=926bbb6e4bec03064d2d29d3f6383e0cad1b093d2e08eec7539aa52d0e468256
 
 retry=2
 legacy_stage84_fixture=aligned_in_workflow
+
+retry=3
+embedded_workflow_identity=aligned
