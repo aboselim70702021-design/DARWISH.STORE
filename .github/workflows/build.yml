@@ -1115,11 +1115,11 @@ jobs:
           test "$(find "$PATCH_PARTS" -maxdepth 1 -type f -name 'part*.b64' | wc -l)" -eq 4
           cat "$PATCH_PARTS"/part*.b64 > "$PATCH_B64"
           test "$(wc -c < "$PATCH_B64")" -eq 28508
-          printf '%s  %s\\n' '893066479ea03ec9779b4475d45d5cb749e128d3b50f5bd25b1944085d4f7129' "$PATCH_B64" | sha256sum --check
+          printf '%s  %s\n' '893066479ea03ec9779b4475d45d5cb749e128d3b50f5bd25b1944085d4f7129' "$PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\\n' '9174e376f9526c318842678354a9cfe854d3398ae9e433f7e6b64614784ea673' "$PATCH_XZ" | sha256sum --check
+          printf '%s  %s\n' '9174e376f9526c318842678354a9cfe854d3398ae9e433f7e6b64614784ea673' "$PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
+          printf '%s  %s\n' '7aa9f303ab2d79af817fcf96cb2244d932b9377c00a04cac64d967ed4968a995' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           python3 tools/verify_source.py
