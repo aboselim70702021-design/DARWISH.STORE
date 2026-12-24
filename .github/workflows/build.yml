@@ -1414,8 +1414,40 @@ jobs:
           printf '%s  %s\n' 'ea6b989ff4c6e39726d136b57532c05f7c10c92f5e71195775294b5bc3ab9704' "$PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
           printf '%s  %s\n' '926bbb6e4bec03064d2d29d3f6383e0cad1b093d2e08eec7539aa52d0e468256' "$PATCH_FILE" | sha256sum --check
-          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
-          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          FILTERED_PATCH="$RUNNER_TEMP/stage142-to-stage144.filtered.patch"
+          python3 - "$PATCH_FILE" "$FILTERED_PATCH" <<'PY'
+          from pathlib import Path
+          import sys
+          source = Path(sys.argv[1]).read_text(encoding="utf-8")
+          lines = source.splitlines(keepends=True)
+          starts = [i for i, line in enumerate(lines) if line.startswith("diff --git ")]
+          matches = [i for i in starts if "tools/test_stage84_hotfix_workflow_selection.py" in lines[i]]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one legacy Stage84 workflow-selection test delta, found {len(matches)}")
+          begin = matches[0]
+          finish = next((i for i in starts if i > begin), len(lines))
+          Path(sys.argv[2]).write_text("".join(lines[:begin] + lines[finish:]), encoding="utf-8")
+          print("PASS: isolated the legacy Stage84 workflow-selection fixture.")
+          PY
+          patch --batch --fuzz=0 --dry-run -p1 < "$FILTERED_PATCH"
+          patch --batch --fuzz=0 -p1 < "$FILTERED_PATCH"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("tools/test_stage84_hotfix_workflow_selection.py")
+          source = p.read_text(encoding="utf-8")
+          for old, new in (
+              ("ASHRAT_OMR_POS_0.22.50_STAGE142_FULL_CLOUD_RESET_SOURCE.zip",
+               "ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip"),
+              ("DARWISH-STORE-0.22.50-stage142-full-cloud-reset-APK",
+               "DARWISH-STORE-0.22.52-stage144-account-workspace-isolation-APK"),
+          ):
+              if old in source:
+                  source = source.replace(old, new)
+              elif new not in source:
+                  raise SystemExit(f"Missing legacy and Stage144 contract: {old}")
+          p.write_text(source, encoding="utf-8")
+          print("PASS: aligned the legacy workflow-selection fixture with Stage144.")
+          PY
           grep -F "versionCode 216" app/build.gradle
           grep -F "versionName '0.22.52-stage144-account-workspace-isolation'" app/build.gradle
           echo "PASS: Stage143 storage guard and Stage144 account workspace isolation patch applied."
