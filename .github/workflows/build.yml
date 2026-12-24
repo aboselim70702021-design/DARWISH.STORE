@@ -1283,6 +1283,16 @@ jobs:
           stage_source = replace_once(stage_source, old_test, new_test, "Stage141 identity inbox regression contract")
           stage_test.write_text(stage_source, encoding="utf-8")
 
+          reset_test = Path("tools/test_stage137_cloud_data_reset.py")
+          reset_source = reset_test.read_text(encoding="utf-8")
+          old_hold_contract = '''require('putMetadata(db, "cloud_reset_snapshot_hold", "1")' in cloud,
+                  "the clearing device must not automatically re-upload its old full snapshot")'''
+          new_hold_contract = '''require('putMetadata(db, "cloud_reset_snapshot_hold", holdLocalBusinessData ? "1" : "0")' in cloud
+                  and 'if ("1".equals(readMetadata(db, "cloud_reset_snapshot_hold")))' in cloud,
+                  "old local business snapshots stay held while clean devices can create a new snapshot")'''
+          reset_source = replace_once(reset_source, old_hold_contract, new_hold_contract, "Stage141 reset snapshot hold regression contract")
+          reset_test.write_text(reset_source, encoding="utf-8")
+
           test = Path("tools/test_stage141_identity_audit_local_only.py")
           test.write_text('''#!/usr/bin/env python3
           from pathlib import Path
