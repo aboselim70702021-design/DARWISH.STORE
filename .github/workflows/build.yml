@@ -1234,6 +1234,12 @@ jobs:
 
           cloud_path = Path("app/src/main/java/com/darwish/store/CloudSyncManager.java")
           cloud = cloud_path.read_text(encoding="utf-8")
+          cloud = replace_once(
+              cloud,
+              '        String priorHoldDecision = readMetadata(db, "cloud_reset_hold_local_data");',
+              '        // Keep pending local outbox records untouched until cloud deletion fully succeeds.\\n        String priorHoldDecision = readMetadata(db, "cloud_reset_hold_local_data");',
+              "Cloud reset preserves local outbox until remote cleanup succeeds"
+          )
           cloud_helpers = '''    private static boolean isIdentityOnlyAuditAction(String action) {
               if(action==null)return false;
               String a=action.trim();
