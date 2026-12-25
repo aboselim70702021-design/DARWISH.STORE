@@ -65,7 +65,9 @@ jobs:
           [[ -n "$SETTINGS" ]] || { echo "Stage147 source archive has no settings.gradle" >&2; exit 1; }
           PROJECT_DIR="$(dirname "$SETTINGS")"
           test -f "$PROJECT_DIR/app/build.gradle"
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage147-to-stage148/stage148.patch.xz.b64"
+          PATCH_DIR="$GITHUB_WORKSPACE/.github/patches/stage147-to-stage148"
+          PATCH_B64="$RUNNER_TEMP/stage148.patch.xz.b64"
+          cat "$PATCH_DIR/stage148.patch.part00" "$PATCH_DIR/stage148.patch.part01" "$PATCH_DIR/stage148.patch.part02" "$PATCH_DIR/stage148.patch.part03" > "$PATCH_B64"
           PATCH_XZ="$RUNNER_TEMP/stage148.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage148.patch"
           test -s "$PATCH_B64"
