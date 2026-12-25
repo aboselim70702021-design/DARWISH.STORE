@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.52-stage144-account-workspace-isolation
+name: Build Darwish Store 0.22.53-stage145-shop-membership-recovery
 
 # Pull requests run the complete verification build; main releases remain explicit.
 on:
@@ -1364,7 +1364,7 @@ jobs:
               ("versionCode='213'", "versionCode='214'"),
               ("versionCode 213", "versionCode 214"),
               ("0.22.49-stage141-identity-sync-isolation", "0.22.50-stage142-full-cloud-reset"),
-              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip"),
+              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip"),
               ("DARWISH-STORE-0.22.49-stage141-identity-sync-isolation", "DARWISH-STORE-0.22.50-stage142-full-cloud-reset"),
           )
           changed = 0
@@ -1454,11 +1454,11 @@ jobs:
               ("ASHRAT_OMR_POS_0.22.51_STAGE143_STORAGE_GUARD_SOURCE.zip",
                "ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip"),
               ("DARWISH-STORE-0.22.51-stage143-storage-availability-guard-LINT-REPORT",
-               "DARWISH-STORE-0.22.52-stage144-account-workspace-isolation-LINT-REPORT"),
+               "DARWISH-STORE-0.22.53-stage145-shop-membership-recovery-LINT-REPORT"),
               ("versionCode='215' versionName='0.22.51-stage143-storage-availability-guard'",
                "versionCode='216' versionName='0.22.52-stage144-account-workspace-isolation'"),
               ("DARWISH-STORE-0.22.51-stage143-storage-availability-guard-APK-RELEASE",
-               "DARWISH-STORE-0.22.52-stage144-account-workspace-isolation-APK-RELEASE"),
+               "DARWISH-STORE-0.22.53-stage145-shop-membership-recovery-APK-RELEASE"),
           ):
               if old in workflow:
                   workflow = workflow.replace(old, new)
@@ -1472,17 +1472,39 @@ jobs:
           grep -F "versionName '0.22.52-stage144-account-workspace-isolation'" app/build.gradle
           echo "PASS: Stage143 storage guard and Stage144 account workspace isolation patch applied."
 
-      - name: Package Stage144 source
+      - name: Apply Stage145 shop membership recovery patch
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip" .
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage144-to-stage145/stage145.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage145.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage145.patch"
+          test -s "$PATCH_B64"
+          printf '%s  %s\\n' 'a2e691480cd2ad713ae259baec043ff61d045b36631ff1744c477dffd78275b7' "$PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          printf '%s  %s\\n' '07aef8142d49f59aab8013021c216f13b81ca02b42fda708e887cf9cccdf9eea' "$PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          printf '%s  %s\\n' '1df1a839cb754c9485f49263050efff25d849b6791bf12908b8774af10830ebc' "$PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          python3 tools/test_stage145_shop_membership_recovery.py
+          python3 tools/verify_source.py
+          grep -F "versionCode 217" app/build.gradle
+          grep -F "versionName '0.22.53-stage145-shop-membership-recovery'" app/build.gradle
+          echo "PASS: Stage145 shop membership recovery patch applied."
 
-      - name: Upload Stage142 source ZIP
+      - name: Package Stage145 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip" .
+
+      - name: Upload Stage145 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.52-STAGE144-ACCOUNT-WORKSPACE-ISOLATION-SOURCE
+          name: DARWISH-STORE-0.22.53-STAGE145-SHOP-MEMBERSHIP-RECOVERY-SOURCE
           path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
@@ -1629,7 +1651,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='216' versionName='0.22.52-stage144-account-workspace-isolation'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='217' versionName='0.22.53-stage145-shop-membership-recovery'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=$PWD/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=$PWD/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
