@@ -78,14 +78,30 @@ jobs:
           PATCH_XZ="$RUNNER_TEMP/stage147.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage147.patch"
           test -s "$PATCH_B64"
-          echo "cb33925306dba0927546a81d101d8257723862e93d86a1b0b52e7fa040ba2f14  $PATCH_B64" | sha256sum --check
+          echo "cadeb611bdd4b88727a24e2ca1f823f4b97fe0ad9d3cd15e631d262c9376fd56  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "c3793083f72f8ff19737832a66db8f197a271ac4bbb2a363508f99411a93647c  $PATCH_XZ" | sha256sum --check
+          echo "164bb03f059b4b8316c1549cd24adff0e0bf26e79de276e47d7015fd714bb161  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "e97b14e75bdfff39ad65ea42681a024ad1b81fe5237b7fd8aa931bd1bf257b4e  $PATCH_FILE" | sha256sum --check
+          echo "1e7759d5b14643eb693103127f57544a6373c8df95130f3915c698ed75a17f4b  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
+          python3 - "$PROJECT_DIR/build.yml" <<'PY'
+          from pathlib import Path
+          import sys
+          workflow = Path(sys.argv[1])
+          content = workflow.read_text(encoding="utf-8")
+          replacements = (
+              ("0.22.54-stage146-membership-first-recovery", "0.22.55-stage147-audit-identity-snapshot-fix"),
+              ("ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip", "ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip"),
+              ("versionCode='218'", "versionCode='219'"),
+          )
+          for old, new in replacements:
+              content = content.replace(old, new)
+          if "0.22.54-stage146-membership-first-recovery" in content or "versionCode='218'" in content:
+              raise SystemExit("Stage146 build metadata remains in the source workflow.")
+          workflow.write_text(content, encoding="utf-8")
+          PY
           cp "$PROJECT_DIR/build.yml" "$PROJECT_DIR/.github/workflows/android-apk.yml"
           cp "$GITHUB_WORKSPACE/.github/patches/stage146-to-stage147/stage147-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
           (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
