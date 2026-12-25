@@ -1364,7 +1364,7 @@ jobs:
               ("versionCode='213'", "versionCode='214'"),
               ("versionCode 213", "versionCode 214"),
               ("0.22.49-stage141-identity-sync-isolation", "0.22.50-stage142-full-cloud-reset"),
-              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip"),
+              ("ASHRAT_OMR_POS_0.22.49_STAGE141_IDENTITY_SYNC_ISOLATION_SOURCE.zip", "ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip"),
               ("DARWISH-STORE-0.22.49-stage141-identity-sync-isolation", "DARWISH-STORE-0.22.50-stage142-full-cloud-reset"),
           )
           changed = 0
@@ -1481,11 +1481,11 @@ jobs:
           PATCH_XZ="$RUNNER_TEMP/stage145.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage145.patch"
           test -s "$PATCH_B64"
-          printf '%s  %s\\n' 'a2e691480cd2ad713ae259baec043ff61d045b36631ff1744c477dffd78275b7' "$PATCH_B64" | sha256sum --check
+          echo "a2e691480cd2ad713ae259baec043ff61d045b36631ff1744c477dffd78275b7  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          printf '%s  %s\\n' '07aef8142d49f59aab8013021c216f13b81ca02b42fda708e887cf9cccdf9eea' "$PATCH_XZ" | sha256sum --check
+          echo "07aef8142d49f59aab8013021c216f13b81ca02b42fda708e887cf9cccdf9eea  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          printf '%s  %s\\n' '1df1a839cb754c9485f49263050efff25d849b6791bf12908b8774af10830ebc' "$PATCH_FILE" | sha256sum --check
+          echo "1df1a839cb754c9485f49263050efff25d849b6791bf12908b8774af10830ebc  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           python3 tools/test_stage145_shop_membership_recovery.py
@@ -1505,7 +1505,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: DARWISH-STORE-0.22.53-STAGE145-SHOP-MEMBERSHIP-RECOVERY-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.52_STAGE144_ACCOUNT_WORKSPACE_ISOLATION_SOURCE.zip
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
