@@ -1,1 +1,1 @@
-Stage145 retry build trigger after correcting Stage144-to-Stage145 patch application.
+Stage145 retry: filtered patch excludes conflicting embedded workflow; Stage145 source build workflow is restored from its verified source file.
