@@ -1,1 +1,1 @@
-Stage145 retry: filtered patch excludes conflicting embedded workflow; Stage145 source build workflow is restored from its verified source file.
+Stage145 build trigger: use verified Stage144 source artifact and apply the Stage145 patch directly, bypassing obsolete intermediate patch replay.
