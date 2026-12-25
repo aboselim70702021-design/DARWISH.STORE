@@ -51,7 +51,7 @@ jobs:
       - name: Download verified Stage148 source artifact
         uses: actions/download-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.58-STAGE150-DIRECTIONAL-SYNC-APPROVAL-SOURCE
+          name: DARWISH-STORE-0.22.56-STAGE148-GROUPED-CONFLICT-REVIEW-STORAGE-404-FIX-SOURCE
           run-id: 51803201687
           github-token: \${{ secrets.GITHUB_TOKEN }}
           path: \${{ github.workspace }}/stage148-artifact
@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/stage148-artifact/ASHRAT_OMR_POS_0.22.58_STAGE150_DIRECTIONAL_SYNC_APPROVAL_SOURCE.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stagASHRAT_OMR_POS_0.22.56_STAGE148_GROUPED_CONFLICT_REVIEW_STORAGE_404_FIX_SOURCE.zipVAL_SOURCE.zip"
           test -s "$SOURCE_ZIP"
           mkdir -p "$GITHUB_WORKSPACE/extracted-source"
           unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
@@ -198,7 +198,7 @@ jobs:
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='220' versionName='0.22.58-stage150-directional-sync-approval'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='222' versionName='0.22.58-stage150-directional-sync-approval'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=${{ steps.locate.outputs.project_dir }}/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
