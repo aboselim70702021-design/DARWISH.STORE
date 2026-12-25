@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/stagASHRAT_OMR_POS_0.22.56_STAGE148_GROUPED_CONFLICT_REVIEW_STORAGE_404_FIX_SOURCE.zipVAL_SOURCE.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage148-artifact/ASHRAT_OMR_POS_0.22.56_STAGE148_GROUPED_CONFLICT_REVIEW_STORAGE_404_FIX_SOURCE.zip"
           test -s "$SOURCE_ZIP"
           mkdir -p "$GITHUB_WORKSPACE/extracted-source"
           unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
