@@ -5,7 +5,7 @@ on:
   push:
     branches: [stage148-grouped-conflict-review-storage-404-fix]
     paths:
-      - '.github/patches/stage147-to-stage148/READY'
+      - '.github/patches/stage147-to-stage148/READY2'
 
 permissions:
   contents: read
