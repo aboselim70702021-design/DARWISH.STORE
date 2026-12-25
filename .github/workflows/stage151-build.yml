@@ -48,7 +48,7 @@ jobs:
         with:
           name: DARWISH-STORE-0.22.58-STAGE150-DIRECTIONAL-SYNC-APPROVAL-SOURCE
           run-id: 51839803390
-          github-token: \${{ github.token }}
+          github-token: \${{ secrets.GITHUB_TOKEN }}
           path: \${{ github.workspace }}/stage150-artifact
 
       - name: Apply Stage151 changes and prepare project
