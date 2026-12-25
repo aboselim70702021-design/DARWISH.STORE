@@ -1,4 +1,4 @@
-name: Build Darwish Store 0.22.54-stage146-membership-first-recovery
+name: Build Darwish Store 0.22.55-stage147-audit-identity-snapshot-fix
 
 # Release builds are intentionally manual. Source pushes during development
 # must never create disposable APKs; dispatch this workflow only after final approval.
@@ -7,7 +7,7 @@ on:
   push:
     branches: [stage142-full-cloud-reset-password]
     paths:
-      - '.github/patches/stage142-to-stage144/READY'
+      - '.github/patches/stage146-to-stage147/READY'
 
 permissions:
   contents: read
@@ -53,62 +53,60 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Download verified Stage145 source artifact
+      - name: Download verified Stage146 source artifact
         uses: actions/download-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.53-STAGE145-SHOP-MEMBERSHIP-RECOVERY-SOURCE
-          run-id: 51702166431
+          name: DARWISH-STORE-0.22.54-STAGE146-MEMBERSHIP-FIRST-RECOVERY-SOURCE
+          run-id: 51750897333
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ github.workspace }}/stage145-artifact
+          path: ${{ github.workspace }}/stage146-artifact
 
-      - name: Locate Stage145 source and apply Stage146 membership-first recovery patch
+      - name: Locate Stage146 source and apply Stage147 audit identity snapshot patch
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/stage145-artifact/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage146-artifact/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip"
           test -s "$SOURCE_ZIP"
           mkdir -p "$GITHUB_WORKSPACE/extracted-source"
           unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
           SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
-          [[ -n "$SETTINGS" ]] || { echo "Stage146 source artifact has no settings.gradle" >&2; exit 1; }
+          [[ -n "$SETTINGS" ]] || { echo "Stage147 source artifact has no settings.gradle" >&2; exit 1; }
           PROJECT_DIR="$(dirname "$SETTINGS")"
           test -f "$PROJECT_DIR/app/build.gradle"
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage145-to-stage146/stage146.patch.xz.b64"
-          PATCH_XZ="$RUNNER_TEMP/stage146.patch.xz"
-          PATCH_FILE="$RUNNER_TEMP/stage146.patch"
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage146-to-stage147/stage147.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage147.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage147.patch"
           test -s "$PATCH_B64"
-          echo "6805ccbd93c31ca0cef0caa87f5d019c8be2628bbcde24a2d256bce339a4a3a9  $PATCH_B64" | sha256sum --check
+          echo "cb33925306dba0927546a81d101d8257723862e93d86a1b0b52e7fa040ba2f14  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "7fdec8afb481d4d86d9627863a6d19d9bedb6bcfebf4ccda01f92ae4193651b0  $PATCH_XZ" | sha256sum --check
+          echo "c3793083f72f8ff19737832a66db8f197a271ac4bbb2a363508f99411a93647c  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "cf031e44d008817f69dd252dffee5dfe613730224a06ea751bde4bcdef0a2709  $PATCH_FILE" | sha256sum --check
+          echo "e97b14e75bdfff39ad65ea42681a024ad1b81fe5237b7fd8aa931bd1bf257b4e  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
-          sed -i \
-            's/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip/g' \
-            "$PROJECT_DIR/tools/test_cloud_reset_storage_diagnostics_stage140.py"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
           cp "$PROJECT_DIR/build.yml" "$PROJECT_DIR/.github/workflows/android-apk.yml"
-          cp "$GITHUB_WORKSPACE/.github/patches/stage145-to-stage146/stage146-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
+          cp "$GITHUB_WORKSPACE/.github/patches/stage146-to-stage147/stage147-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
           (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
           (cd "$PROJECT_DIR" && python3 tools/test_stage146_membership_first_recovery.py)
-          grep -F "versionCode 218" "$PROJECT_DIR/app/build.gradle"
-          grep -F "versionName '0.22.54-stage146-membership-first-recovery'" "$PROJECT_DIR/app/build.gradle"
+          (cd "$PROJECT_DIR" && python3 tools/test_stage147_audit_identity_snapshot.py)
+          grep -F "versionCode 219" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionName '0.22.55-stage147-audit-identity-snapshot-fix'" "$PROJECT_DIR/app/build.gradle"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
-      - name: Package Stage146 source
+      - name: Package Stage147 source
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc'
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc'
 
-      - name: Upload Stage146 source ZIP
+      - name: Upload Stage147 source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.54-STAGE146-MEMBERSHIP-FIRST-RECOVERY-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip
+          name: DARWISH-STORE-0.22.55-STAGE147-AUDIT-IDENTITY-SNAPSHOT-FIX-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -163,7 +161,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.54-stage146-membership-first-recovery-LINT-REPORT
+          name: DARWISH-STORE-0.22.55-stage147-audit-identity-snapshot-fix-LINT-REPORT
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
             ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
@@ -272,7 +270,7 @@ jobs:
           test -s "$APK"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='218' versionName='0.22.54-stage146-membership-first-recovery'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='219' versionName='0.22.55-stage147-audit-identity-snapshot-fix'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=${{ steps.locate.outputs.project_dir }}/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
@@ -280,7 +278,7 @@ jobs:
       - name: Upload APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.54-stage146-membership-first-recovery-APK-RELEASE
+          name: DARWISH-STORE-0.22.55-stage147-audit-identity-snapshot-fix-APK-RELEASE
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
