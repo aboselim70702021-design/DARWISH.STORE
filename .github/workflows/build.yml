@@ -78,11 +78,11 @@ jobs:
           PATCH_XZ="$RUNNER_TEMP/stage145.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage145.patch"
           test -s "$PATCH_B64"
-          echo "eb902c098de8f00e7540ee7155fa9f4b2f503e0cea26e082e0bf7c8e1d4a6c65  $PATCH_B64" | sha256sum --check
+          echo "f5a841834c942f5483ed97d4781de087864d2f80dbc2700aa5c865555920c002  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "3330ceb649058d8ba60a93115ac467cef58fd11bc474168c63f88ad650699d43  $PATCH_XZ" | sha256sum --check
+          echo "193f9edfe7e09b15db63afbc9c00d2495b74d53959d75624cc028a8f11a05d85  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "2e7635870919a57a308b949363bcec55d924f20974f0566d5e1597a2c408913c  $PATCH_FILE" | sha256sum --check
+          echo "9c968c95951de84ab19ff8aa1904f6ecc1bc57ebb62f4b8cef267a39a38611b5  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           cp "$GITHUB_WORKSPACE/.github/patches/stage144-to-stage145/stage145-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
