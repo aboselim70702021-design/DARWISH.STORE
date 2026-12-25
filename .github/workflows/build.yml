@@ -85,6 +85,9 @@ jobs:
           echo "cf031e44d008817f69dd252dffee5dfe613730224a06ea751bde4bcdef0a2709  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          sed -i \
+            's/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip/g' \
+            "$PROJECT_DIR/tools/test_cloud_reset_storage_diagnostics_stage140.py"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
           cp "$PROJECT_DIR/build.yml" "$PROJECT_DIR/.github/workflows/android-apk.yml"
           cp "$GITHUB_WORKSPACE/.github/patches/stage145-to-stage146/stage146-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
