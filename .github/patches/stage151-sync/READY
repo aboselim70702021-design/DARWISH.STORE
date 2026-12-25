@@ -1,1 +1,1 @@
-Stage151 pre/post patch verified. GitHub Actions expression interpolation corrected.
+Stage151 source patches SHA-256 verified; GitHub template expressions and Bash test array expansions corrected.
