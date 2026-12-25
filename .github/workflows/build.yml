@@ -1,13 +1,7 @@
-name: Build Darwish Store 0.22.55-stage147-audit-identity-snapshot-fix
+name: Build Darwish Store 0.22.56-stage148-grouped-conflict-review-storage-404-fix
 
-# Release builds are intentionally manual. Source pushes during development
-# must never create disposable APKs; dispatch this workflow only after final approval.
 on:
   workflow_dispatch:
-  push:
-    branches: [stage142-full-cloud-reset-password]
-    paths:
-      - '.github/patches/stage146-to-stage147/READY'
 
 permissions:
   contents: read
@@ -23,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Checkout source
+      - name: Checkout Stage148 patch and build workflow
         uses: actions/checkout@v5
 
       - name: Set up Java 17
@@ -35,7 +29,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          # The legacy Android SDK "tools" package is no longer published.
           packages: 'platform-tools'
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
@@ -44,87 +37,54 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Download verified Stage146 source artifact
+      - name: Download verified Stage147 source artifact
         uses: actions/download-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.54-STAGE146-MEMBERSHIP-FIRST-RECOVERY-SOURCE
-          run-id: 51750897333
+          name: DARWISH-STORE-0.22.55-STAGE147-AUDIT-IDENTITY-SNAPSHOT-FIX-SOURCE
+          run-id: 51755542127
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ github.workspace }}/stage146-artifact
+          path: ${{ github.workspace }}/stage147-artifact
 
-      - name: Locate Stage146 source and apply Stage147 audit identity snapshot patch
+      - name: Apply Stage148 grouped-conflict and Storage-404 patch
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/stage146-artifact/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage147-artifact/ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip"
           test -s "$SOURCE_ZIP"
           mkdir -p "$GITHUB_WORKSPACE/extracted-source"
           unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
           SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
-          [[ -n "$SETTINGS" ]] || { echo "Stage147 source artifact has no settings.gradle" >&2; exit 1; }
+          [[ -n "$SETTINGS" ]] || { echo "Stage147 source archive has no settings.gradle" >&2; exit 1; }
           PROJECT_DIR="$(dirname "$SETTINGS")"
           test -f "$PROJECT_DIR/app/build.gradle"
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage146-to-stage147/stage147.patch.xz.b64"
-          PATCH_XZ="$RUNNER_TEMP/stage147.patch.xz"
-          PATCH_FILE="$RUNNER_TEMP/stage147.patch"
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage147-to-stage148/stage148.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage148.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage148.patch"
           test -s "$PATCH_B64"
-          echo "cadeb611bdd4b88727a24e2ca1f823f4b97fe0ad9d3cd15e631d262c9376fd56  $PATCH_B64" | sha256sum --check
+          echo "56aebf7573f6808f54348bd1d0da7678f030f6f4247d817e2c6f8426e1b14910  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "164bb03f059b4b8316c1549cd24adff0e0bf26e79de276e47d7015fd714bb161  $PATCH_XZ" | sha256sum --check
+          echo "b4a484de7eec44a629cf94294f9a2ea284910cac8fad8bdd047f9f605d19444d  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "1e7759d5b14643eb693103127f57544a6373c8df95130f3915c698ed75a17f4b  $PATCH_FILE" | sha256sum --check
+          echo "01cdd5c7d79dd8eb39ef2f9aba969c5ab9354959677a6e4a03fa61308e2b4f05  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
-          python3 - "$PROJECT_DIR/build.yml" <<'PY'
-          from pathlib import Path
-          import sys
-          workflow = Path(sys.argv[1])
-          content = workflow.read_text(encoding="utf-8")
-          replacements = (
-              ("0.22.54-stage146-membership-first-recovery", "0.22.55-stage147-audit-identity-snapshot-fix"),
-              ("ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip", "ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip"),
-              ("versionCode='218'", "versionCode='219'"),
-          )
-          for old, new in replacements:
-              content = content.replace(old, new)
-          if "0.22.54-stage146-membership-first-recovery" in content or "versionCode='218'" in content:
-              raise SystemExit("Stage146 build metadata remains in the source workflow.")
-          workflow.write_text(content, encoding="utf-8")
-          PY
-          cp "$PROJECT_DIR/build.yml" "$PROJECT_DIR/.github/workflows/android-apk.yml"
-          cp "$GITHUB_WORKSPACE/.github/patches/stage146-to-stage147/stage147-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
-          (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
-          (cd "$PROJECT_DIR" && python3 tools/test_stage146_membership_first_recovery.py)
-          (cd "$PROJECT_DIR" && python3 tools/test_stage147_audit_identity_snapshot.py)
-          grep -F "versionCode 219" "$PROJECT_DIR/app/build.gradle"
-          grep -F "versionName '0.22.55-stage147-audit-identity-snapshot-fix'" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionCode 220" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionName '0.22.56-stage148-grouped-conflict-review-storage-404-fix'" "$PROJECT_DIR/app/build.gradle"
+          python3 "$PROJECT_DIR/tools/test_stage145_shop_membership_recovery.py"
+          python3 "$PROJECT_DIR/tools/test_stage146_membership_first_recovery.py"
+          python3 "$PROJECT_DIR/tools/test_stage147_audit_identity_snapshot.py"
+          python3 "$PROJECT_DIR/tools/test_stage148_grouped_sync_conflict_review.py"
+          python3 "$PROJECT_DIR/tools/test_stage148_storage_delete_404_is_already_absent.py"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Package Stage147 source
-        working-directory: ${{ steps.locate.outputs.project_dir }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc'
-
-      - name: Upload Stage147 source ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: DARWISH-STORE-0.22.55-STAGE147-AUDIT-IDENTITY-SNAPSHOT-FIX-SOURCE
-          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.55_STAGE147_AUDIT_IDENTITY_SNAPSHOT_FIX_SOURCE.zip
-          if-no-files-found: error
-          retention-days: 14
 
       - name: Set up Python for source tests
         uses: actions/setup-python@v5
@@ -134,7 +94,7 @@ jobs:
       - name: Install Python test dependencies
         run: python -m pip install --disable-pip-version-check Pillow
 
-      - name: Verify source contracts
+      - name: Verify all source contracts
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
@@ -143,10 +103,7 @@ jobs:
           python3 tools/verify_source.py
           shopt -s nullglob
           TESTS=(tools/test_*.py)
-          if [[ ${#TESTS[@]} -eq 0 ]]; then
-            echo "No source contract tests were found." >&2
-            exit 1
-          fi
+          if [[ ${#TESTS[@]} -eq 0 ]]; then echo "No source contract tests found." >&2; exit 1; fi
           echo "Running ${#TESTS[@]} source contract tests..."
           for TEST_FILE in "${TESTS[@]}"; do
             echo "===== ${TEST_FILE} ====="
@@ -154,119 +111,68 @@ jobs:
           done
           python3 -m py_compile tools/*.py
 
-      - name: Verify toolchain
+      - name: Package Stage148 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: |
           set -euo pipefail
-          java -version
-          gradle --version
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.56_STAGE148_GROUPED_CONFLICT_REVIEW_STORAGE_404_FIX_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc' '*/build/*' '*/.gradle/*'
 
-      - name: Clean and run unit tests
+      - name: Upload Stage148 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.56-STAGE148-GROUPED-CONFLICT-REVIEW-STORAGE-404-FIX-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.56_STAGE148_GROUPED_CONFLICT_REVIEW_STORAGE_404_FIX_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify Java and run unit tests
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: gradle --no-daemon --stacktrace clean testDebugUnitTest
 
       - name: Run Android Lint
-        id: lint
-        continue-on-error: true
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
         run: gradle --no-daemon --stacktrace lintRelease
 
-      - name: Upload complete Android Lint reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: DARWISH-STORE-0.22.55-stage147-audit-identity-snapshot-fix-LINT-REPORT
-          path: |
-            ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
-            ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lintReportRelease/lint-results-release.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Stop if Android Lint found errors
-        if: steps.lint.outcome == 'failure'
-        shell: bash
-        run: |
-          echo "Android Lint reported errors. Download the LINT-REPORT artifact for the complete list."
-          exit 1
-
       - name: Validate protected release signing key
         id: signing
-        if: steps.lint.outcome == 'success'
         shell: bash
         env:
           DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64
-          import json
-          import os
-          import subprocess
+          import base64, json, os, subprocess
           from pathlib import Path
-
           raw = os.environ.get("DARWISH_SIGNING_BUNDLE", "").strip()
-          if not raw:
-              raise SystemExit("Missing repository secret DARWISH_KEYSTORE_BASE64.")
-
-          try:
-              bundle_bytes = base64.b64decode(raw, validate=True)
-              bundle = json.loads(bundle_bytes.decode("utf-8"))
-          except Exception:
-              raise SystemExit("Signing secret must be a Base64-encoded JSON bundle.") from None
-
-          fields = {
-              "keystore_base64": "DARWISH_KEYSTORE_BASE64",
-              "store_password": "DARWISH_RELEASE_STORE_PASSWORD",
-              "key_alias": "DARWISH_RELEASE_KEY_ALIAS",
-              "key_password": "DARWISH_RELEASE_KEY_PASSWORD",
-          }
+          if not raw: raise SystemExit("Missing repository secret DARWISH_KEYSTORE_BASE64.")
+          try: bundle = json.loads(base64.b64decode(raw, validate=True).decode("utf-8"))
+          except Exception: raise SystemExit("Signing secret must be a Base64-encoded JSON bundle.") from None
+          fields = ("keystore_base64", "store_password", "key_alias", "key_password")
           values = {}
-          for field, label in fields.items():
+          for field in fields:
               value = bundle.get(field)
-              if not isinstance(value, str) or not value:
-                  raise SystemExit(f"Signing bundle is missing required field: {field}.")
-              if "\n" in value or "\r" in value:
-                  raise SystemExit(f"Signing bundle field {field} must be a single line.")
+              if not isinstance(value, str) or not value or "\n" in value or "\r" in value:
+                  raise SystemExit(f"Signing bundle is missing or has invalid field: {field}.")
               values[field] = value
               print(f"::add-mask::{value}")
-
-          try:
-              keystore = base64.b64decode(values["keystore_base64"], validate=True)
-          except Exception:
-              raise SystemExit("The keystore_base64 field is not valid Base64.") from None
-          if not keystore:
-              raise SystemExit("Decoded keystore is empty.")
-
-          keystore_path = Path(os.environ["RUNNER_TEMP"]) / "darwish-release-signing.jks"
-          keystore_path.write_bytes(keystore)
-          check = subprocess.run(
-              ["keytool", "-list", "-keystore", str(keystore_path),
-               "-storepass", values["store_password"], "-alias", values["key_alias"]],
-              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-          )
-          if check.returncode != 0:
-              keystore_path.unlink(missing_ok=True)
-              raise SystemExit("The signing keystore/password/alias validation failed.")
-
-          output = Path(os.environ["GITHUB_OUTPUT"])
-          with output.open("a", encoding="utf-8") as stream:
-              stream.write(f"keystore_path={keystore_path}\n")
-              for output_name, field in (
-                  ("store_password", "store_password"),
-                  ("key_alias", "key_alias"),
-                  ("key_password", "key_password"),
-              ):
-                  delimiter = "DARWISH_SIGNING_VALUE_END"
-                  stream.write(f"{output_name}<<{delimiter}\n")
-                  stream.write(values[field] + "\n")
-                  stream.write(f"{delimiter}\n")
-          print("PASS: decoded the single Base64 JSON signing secret and validated the release key.")
+          try: keystore = base64.b64decode(values["keystore_base64"], validate=True)
+          except Exception: raise SystemExit("The keystore_base64 field is not valid Base64.") from None
+          if not keystore: raise SystemExit("Decoded keystore is empty.")
+          path = Path(os.environ["RUNNER_TEMP"]) / "darwish-release-signing.jks"
+          path.write_bytes(keystore)
+          check = subprocess.run(["keytool", "-list", "-keystore", str(path), "-storepass", values["store_password"], "-alias", values["key_alias"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if check.returncode: raise SystemExit("The signing keystore/password/alias validation failed.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"keystore_path={path}\n")
+              for name in ("store_password", "key_alias", "key_password"):
+                  f.write(f"{name}<<END_VALUE\n{values[name]}\nEND_VALUE\n")
+          print("PASS: release signing key validated.")
           PY
 
       - name: Build signed release APK
-        if: steps.lint.outcome == 'success'
         working-directory: ${{ steps.locate.outputs.project_dir }}
         env:
           DARWISH_RELEASE_STORE_FILE: ${{ steps.signing.outputs.keystore_path }}
@@ -276,7 +182,7 @@ jobs:
         shell: bash
         run: gradle --no-daemon --stacktrace assembleRelease
 
-      - name: Verify release APK signature and calculate SHA-256
+      - name: Verify release APK and calculate SHA-256
         id: verify
         working-directory: ${{ steps.locate.outputs.project_dir }}
         shell: bash
@@ -284,17 +190,16 @@ jobs:
           set -euo pipefail
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          "$APKSIGNER" verify --verbose "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='219' versionName='0.22.55-stage147-audit-identity-snapshot-fix'"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='220' versionName='0.22.56-stage148-grouped-conflict-review-storage-404-fix'"
           sha256sum "$APK" | tee app-release.apk.sha256
           echo "apk_path=${{ steps.locate.outputs.project_dir }}/$APK" >> "$GITHUB_OUTPUT"
           echo "checksum_path=${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
 
-      - name: Upload APK and checksum
+      - name: Upload Stage148 APK and checksum
         uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.55-stage147-audit-identity-snapshot-fix-APK-RELEASE
+          name: DARWISH-STORE-0.22.56-STAGE148-GROUPED-CONFLICT-REVIEW-STORAGE-404-FIX-APK
           path: |
             ${{ steps.verify.outputs.apk_path }}
             ${{ steps.verify.outputs.checksum_path }}
