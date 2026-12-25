@@ -112,8 +112,8 @@ jobs:
           python3 tools/verify_source.py
           shopt -s nullglob
           TESTS=(tools/test_*.py)
-          test "\${#TESTS[@]}" -eq 209
-          for TEST_FILE in "\${TESTS[@]}"; do
+          test "${#TESTS[@]}" -eq 209
+          for TEST_FILE in "${TESTS[@]}"; do
             timeout 120s python3 "$TEST_FILE"
           done
           python3 -m py_compile tools/*.py
