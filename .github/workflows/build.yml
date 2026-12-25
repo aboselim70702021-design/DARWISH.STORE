@@ -75,11 +75,11 @@ jobs:
           PATCH_XZ="$RUNNER_TEMP/stage148.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage148.patch"
           test -s "$PATCH_B64"
-          echo "56aebf7573f6808f54348bd1d0da7678f030f6f4247d817e2c6f8426e1b14910  $PATCH_B64" | sha256sum --check
+          echo "8869020c97c12b6e36881fb91bcff8c0e93489d7b91a02b209a9505b400256f0  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "b4a484de7eec44a629cf94294f9a2ea284910cac8fad8bdd047f9f605d19444d  $PATCH_XZ" | sha256sum --check
+          echo "e8c40568815d51978bb5b908ff5160f570a998ad2c58320d3b09f423a7ecf0f4  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "01cdd5c7d79dd8eb39ef2f9aba969c5ab9354959677a6e4a03fa61308e2b4f05  $PATCH_FILE" | sha256sum --check
+          echo "b02199cbb34b05ef89da36a7a266085472e50c88f248d7b26142b79b34c3c4c6  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
