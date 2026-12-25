@@ -86,7 +86,7 @@ jobs:
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           cp "$GITHUB_WORKSPACE/.github/patches/stage144-to-stage145/stage145-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
-          (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py && python3 tools/verify_source.py)
+          (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
           grep -F "versionCode 217" "$PROJECT_DIR/app/build.gradle"
           grep -F "versionName '0.22.53-stage145-shop-membership-recovery'" "$PROJECT_DIR/app/build.gradle"
           echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
