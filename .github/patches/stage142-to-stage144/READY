@@ -1,2 +1,3 @@
 Stage145 build trigger: preserve legacy Stage140/Stage144 regression strings while selecting Stage145 for the release.
 Stage146 trigger: use Stage145 source artifact, apply membership-first recovery patch, and build versionCode 218.
+Stage146 retry: sync legacy build workflow copies before running source contracts.
