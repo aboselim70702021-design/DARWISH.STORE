@@ -1,1 +1,1 @@
-Stage145 build trigger: use verified Stage144 source artifact and apply the Stage145 patch directly, bypassing obsolete intermediate patch replay.
+Stage145 build retry after moving Pillow-dependent verification to the source-test phase.
