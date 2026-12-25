@@ -1,1 +1,1 @@
-Stage145 build retry after moving Pillow-dependent verification to the source-test phase.
+Stage145 build trigger: Stage143 legacy source-archive contract is preserved in the manual workflow metadata.
