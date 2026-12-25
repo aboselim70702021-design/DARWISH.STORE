@@ -803,6 +803,7 @@ jobs:
           printf '%s  %s\n' '8354cab3f15639fb6509b96c8ca1154acc6209f5a81f119dc3cc10fb62a19c7d' "$PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
+          cp "$GITHUB_WORKSPACE/.github/patches/stage144-to-stage145/stage145-source-build.yml" ".github/workflows/build.yml"
           grep -F "versionCode 205" app/build.gradle
           grep -F "versionName '0.22.41-stage133-admin-audit-hardening'" app/build.gradle
           test -f tools/test_sync_bundle_retry_admin_audit_stage133.py
@@ -1481,11 +1482,11 @@ jobs:
           PATCH_XZ="$RUNNER_TEMP/stage145.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage145.patch"
           test -s "$PATCH_B64"
-          echo "a2e691480cd2ad713ae259baec043ff61d045b36631ff1744c477dffd78275b7  $PATCH_B64" | sha256sum --check
+          echo "c98c9ba484511246b138ad38d9bd3528dc5ee1734f6b1024978c830c663714ef  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          echo "07aef8142d49f59aab8013021c216f13b81ca02b42fda708e887cf9cccdf9eea  $PATCH_XZ" | sha256sum --check
+          echo "1ab07641dd43aeac96a48e289a4200403f05f72fc4e9107b46ff83e71d9d5c46  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
-          echo "1df1a839cb754c9485f49263050efff25d849b6791bf12908b8774af10830ebc  $PATCH_FILE" | sha256sum --check
+          echo "6d4fb992e2a83f2af53bb86f9d997c0ced262c1e649849da3787bb71f3e8875c  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 < "$PATCH_FILE"
           python3 tools/test_stage145_shop_membership_recovery.py
