@@ -2,6 +2,10 @@ name: Build Darwish Store 0.22.56-stage148-grouped-conflict-review-storage-404-f
 
 on:
   workflow_dispatch:
+  push:
+    branches: [stage148-grouped-conflict-review-storage-404-fix]
+    paths:
+      - '.github/patches/stage147-to-stage148/READY'
 
 permissions:
   contents: read
