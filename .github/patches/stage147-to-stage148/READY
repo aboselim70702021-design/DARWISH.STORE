@@ -1,1 +1,1 @@
-Stage148 source patch verified against the Stage147 source artifact. Run source contracts, Android tests, lint, and signed release build.
+Stage148 patch v2 includes verifier metadata contract correction. Run all source contracts, Android tests, lint, and signed release build.
