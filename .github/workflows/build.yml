@@ -53,20 +53,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Download verified Stage146 source artifact
+      - name: Download verified Stage145 source artifact
         uses: actions/download-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.54-STAGE146-MEMBERSHIP-FIRST-RECOVERY-SOURCE
+          name: DARWISH-STORE-0.22.53-STAGE145-SHOP-MEMBERSHIP-RECOVERY-SOURCE
           run-id: 51702166431
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: ${{ github.workspace }}/stage146-artifact
+          path: ${{ github.workspace }}/stage145-artifact
 
-      - name: Locate Stage146 source and apply Stage146 membership-first recovery patch
+      - name: Locate Stage145 source and apply Stage146 membership-first recovery patch
         id: locate
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/stage146-artifact/ASHRAT_OMR_POS_0.22.54_STAGE146_MEMBERSHIP_FIRST_RECOVERY_SOURCE.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage145-artifact/ASHRAT_OMR_POS_0.22.53_STAGE145_SHOP_MEMBERSHIP_RECOVERY_SOURCE.zip"
           test -s "$SOURCE_ZIP"
           mkdir -p "$GITHUB_WORKSPACE/extracted-source"
           unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
@@ -74,7 +74,7 @@ jobs:
           [[ -n "$SETTINGS" ]] || { echo "Stage146 source artifact has no settings.gradle" >&2; exit 1; }
           PROJECT_DIR="$(dirname "$SETTINGS")"
           test -f "$PROJECT_DIR/app/build.gradle"
-          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage146-to-stage146/stage146.patch.xz.b64"
+          PATCH_B64="$GITHUB_WORKSPACE/.github/patches/stage145-to-stage146/stage146.patch.xz.b64"
           PATCH_XZ="$RUNNER_TEMP/stage146.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage146.patch"
           test -s "$PATCH_B64"
@@ -87,7 +87,7 @@ jobs:
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
           cp "$GITHUB_WORKSPACE/.github/patches/stage146-to-stage146/stage146-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
-          (cd "$PROJECT_DIR" && python3 tools/test_stage146_shop_membership_recovery.py)
+          (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
           (cd "$PROJECT_DIR" && python3 tools/test_stage146_membership_first_recovery.py)
           grep -F "versionCode 218" "$PROJECT_DIR/app/build.gradle"
           grep -F "versionName '0.22.54-stage146-membership-first-recovery'" "$PROJECT_DIR/app/build.gradle"
