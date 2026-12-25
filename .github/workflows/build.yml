@@ -86,7 +86,7 @@ jobs:
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
-          cp "$GITHUB_WORKSPACE/.github/patches/stage146-to-stage146/stage146-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
+          cp "$GITHUB_WORKSPACE/.github/patches/stage145-to-stage146/stage146-source-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
           (cd "$PROJECT_DIR" && python3 tools/test_stage145_shop_membership_recovery.py)
           (cd "$PROJECT_DIR" && python3 tools/test_stage146_membership_first_recovery.py)
           grep -F "versionCode 218" "$PROJECT_DIR/app/build.gradle"
