@@ -1,1 +1,1 @@
-Stage145 build trigger: both source workflow copies are synchronized for the release contract.
+Stage145 build trigger: preserve legacy Stage140/Stage144 regression strings while selecting Stage145 for the release.
