@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function shopDocument(shopId) { return get(/databases/$(database)/documents/shops/$(shopId)); }
+    function isManager(shopId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/shops/$(shopId)/members/$(request.auth.uid)).data.role == 'manager';
+    }
+    // Allows recovery reads only for the shop ID linked from this user's own profile.
+    function isOwnProfileLinkedShop(shopId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.shopId == shopId;
+    }
+    function cloudResetInProgress(shopId) { return shopDocument(shopId).data.get('cloudDataResetting', false) == true; }
+    function eventMatchesCloudEpoch(shopId) {
+      return !shopDocument(shopId).data.keys().hasAny(['cloudDataResetVersion'])
+        || request.resource.data.get('cloudDataResetVersion', -1) == shopDocument(shopId).data.cloudDataResetVersion;
+    }
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.shopId is string
+        && getAfter(/databases/$(database)/documents/shops/$(request.resource.data.shopId)/members/$(uid)).data.role == 'manager';
+      allow delete: if false;
+    }
+    match /shops/{shopId} {
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow get: if isManager(shopId) || isOwnProfileLinkedShop(shopId);
+      allow list: if false;
+      allow update: if isManager(shopId) && resource.data.ownerUid == request.auth.uid;
+      allow delete: if false;
+      match /members/{memberUid} {
+        allow get: if isManager(shopId) || (signedIn() && request.auth.uid == memberUid);
+        allow list: if isManager(shopId);
+        allow create: if signedIn() && request.auth.uid == memberUid
+          && getAfter(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid
+          && request.resource.data.role == 'manager';
+        allow update, delete: if false;
+      }
+      match /devices/{deviceId} {
+        allow read: if isManager(shopId);
+        allow create, update: if isManager(shopId) && request.resource.data.managerUid == request.auth.uid;
+        allow delete: if isManager(shopId);
+      }
+      match /sync_events/{eventId} {
+        allow read: if isManager(shopId);
+        allow create: if isManager(shopId) && !cloudResetInProgress(shopId) && eventMatchesCloudEpoch(shopId)
+          && request.resource.data.eventId == eventId
+          && request.resource.data.entityType is string
+          && request.resource.data.entityId is string
+          && request.resource.data.operation in ['upsert', 'delete']
+          && request.resource.data.sourceDeviceId is string
+          && request.resource.data.schemaVersion == 1
+          && (!('bundleId' in request.resource.data) || (request.resource.data.bundleId is string
+            && request.resource.data.bundleEventCount is int && request.resource.data.bundleEventCount >= 1
+            && request.resource.data.bundleEventCount <= 10000))
+          && (!('bundleEventCount' in request.resource.data) || 'bundleId' in request.resource.data);
+        allow update: if false;
+        allow delete: if isManager(shopId) && shopDocument(shopId).data.ownerUid == request.auth.uid;
+      }
+    }
+  }
+}
