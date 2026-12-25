@@ -53,8 +53,8 @@ jobs:
         with:
           name: DARWISH-STORE-0.22.56-STAGE148-GROUPED-CONFLICT-REVIEW-STORAGE-404-FIX-SOURCE
           run-id: 51803201687
-          github-token: \${{ github.token }}
-          path: \${{ github.workspace }}/stage148-artifact
+          github-token: ${{ github.token }}
+          path: ${{ github.workspace }}/stage148-artifact
 
       - name: Apply Stage150 directional-sync approval patch
         id: locate
