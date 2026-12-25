@@ -1,0 +1,214 @@
+name: Build Darwish Store 0.22.58-stage150-directional-sync-approval
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage150-directional-sync-approval]
+    paths:
+      - '.github/patches/stage150/READY'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout Stage150 patch and build workflow
+        uses: actions/checkout@v5
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Download verified Stage148 source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.58-STAGE150-DIRECTIONAL-SYNC-APPROVAL-SOURCE
+          run-id: 51803201687
+          github-token: \${{ secrets.GITHUB_TOKEN }}
+          path: \${{ github.workspace }}/stage148-artifact
+
+      - name: Apply Stage150 directional-sync approval patch
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage148-artifact/ASHRAT_OMR_POS_0.22.58_STAGE150_DIRECTIONAL_SYNC_APPROVAL_SOURCE.zip"
+          test -s "$SOURCE_ZIP"
+          mkdir -p "$GITHUB_WORKSPACE/extracted-source"
+          unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
+          SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
+          [[ -n "$SETTINGS" ]] || { echo "Stage148 source archive has no settings.gradle" >&2; exit 1; }
+          PROJECT_DIR="$(dirname "$SETTINGS")"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          PATCH_DIR="$GITHUB_WORKSPACE/.github/patches/stage150"
+          PATCH_B64="$RUNNER_TEMP/stage150.patch.xz.b64"
+          cat "$PATCH_DIR/part00" "$PATCH_DIR/part01" "$PATCH_DIR/part02" "$PATCH_DIR/part03" "$PATCH_DIR/part04" "$PATCH_DIR/part05" > "$PATCH_B64"
+          PATCH_XZ="$RUNNER_TEMP/stage150.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage150.patch"
+          test -s "$PATCH_B64"
+          echo "60e0814d29602dbec0c32f72c8fc37fb56046033041571963e389dfeb30601b7  $PATCH_B64" | sha256sum --check
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          echo "36fa7a4a5a879f481c264b75e8078bf616014f7de733a59123abe402c8bbf951  $PATCH_XZ" | sha256sum --check
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          echo "7db20240b5ea34221c4f6f3b099ea6e4f94bc0173af3e6913ec8dabe7905fe90  $PATCH_FILE" | sha256sum --check
+          patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          python3 "$PROJECT_DIR/tools/update_stage_release_contracts.py"
+          grep -F "versionCode 222" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionName '0.22.58-stage150-directional-sync-approval'" "$PROJECT_DIR/app/build.gradle"
+          python3 "$PROJECT_DIR/tools/test_stage145_shop_membership_recovery.py"
+          python3 "$PROJECT_DIR/tools/test_stage146_membership_first_recovery.py"
+          python3 "$PROJECT_DIR/tools/test_stage147_audit_identity_snapshot.py"
+          python3 "$PROJECT_DIR/tools/test_stage148_grouped_sync_conflict_review.py"
+          python3 "$PROJECT_DIR/tools/test_stage148_storage_delete_404_is_already_absent.py"
+          python3 "$PROJECT_DIR/tools/test_stage150_directional_sync_approval.py"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Python for source tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Python test dependencies
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Verify all source contracts
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/update_stage_release_contracts.py
+          python3 tools/verify_source.py
+          shopt -s nullglob
+          TESTS=(tools/test_*.py)
+          if [[ ${#TESTS[@]} -eq 0 ]]; then echo "No source contract tests found." >&2; exit 1; fi
+          echo "Running ${#TESTS[@]} source contract tests..."
+          for TEST_FILE in "${TESTS[@]}"; do
+            echo "===== ${TEST_FILE} ====="
+            timeout 120s python3 "${TEST_FILE}"
+          done
+          python3 -m py_compile tools/*.py
+
+      - name: Package Stage150 source
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.58_STAGE150_DIRECTIONAL_SYNC_APPROVAL_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc' '*/build/*' '*/.gradle/*'
+
+      - name: Upload Stage150 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.58-STAGE150-DIRECTIONAL-SYNC-APPROVAL-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.58_STAGE150_DIRECTIONAL_SYNC_APPROVAL_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Verify Java and run unit tests
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest
+
+      - name: Run Android Lint
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: gradle --no-daemon --stacktrace lintRelease
+
+      - name: Validate protected release signing key
+        id: signing
+        shell: bash
+        env:
+          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, subprocess
+          from pathlib import Path
+          raw = os.environ.get("DARWISH_SIGNING_BUNDLE", "").strip()
+          if not raw: raise SystemExit("Missing repository secret DARWISH_KEYSTORE_BASE64.")
+          try: bundle = json.loads(base64.b64decode(raw, validate=True).decode("utf-8"))
+          except Exception: raise SystemExit("Signing secret must be a Base64-encoded JSON bundle.") from None
+          fields = ("keystore_base64", "store_password", "key_alias", "key_password")
+          values = {}
+          for field in fields:
+              value = bundle.get(field)
+              if not isinstance(value, str) or not value or "\n" in value or "\r" in value:
+                  raise SystemExit(f"Signing bundle is missing or has invalid field: {field}.")
+              values[field] = value
+              print(f"::add-mask::{value}")
+          try: keystore = base64.b64decode(values["keystore_base64"], validate=True)
+          except Exception: raise SystemExit("The keystore_base64 field is not valid Base64.") from None
+          if not keystore: raise SystemExit("Decoded keystore is empty.")
+          path = Path(os.environ["RUNNER_TEMP"]) / "darwish-release-signing.jks"
+          path.write_bytes(keystore)
+          check = subprocess.run(["keytool", "-list", "-keystore", str(path), "-storepass", values["store_password"], "-alias", values["key_alias"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if check.returncode: raise SystemExit("The signing keystore/password/alias validation failed.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"keystore_path={path}\n")
+              for name in ("store_password", "key_alias", "key_password"):
+                  f.write(f"{name}<<END_VALUE\n{values[name]}\nEND_VALUE\n")
+          print("PASS: release signing key validated.")
+          PY
+
+      - name: Build signed release APK
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        env:
+          DARWISH_RELEASE_STORE_FILE: ${{ steps.signing.outputs.keystore_path }}
+          DARWISH_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          DARWISH_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          DARWISH_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        shell: bash
+        run: gradle --no-daemon --stacktrace assembleRelease
+
+      - name: Verify release APK and calculate SHA-256
+        id: verify
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='220' versionName='0.22.58-stage150-directional-sync-approval'"
+          sha256sum "$APK" | tee app-release.apk.sha256
+          echo "apk_path=${{ steps.locate.outputs.project_dir }}/$APK" >> "$GITHUB_OUTPUT"
+          echo "checksum_path=${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Stage150 APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.58-STAGE150-DIRECTIONAL-SYNC-APPROVAL-APK
+          path: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.checksum_path }}
+          if-no-files-found: error
+          retention-days: 14
