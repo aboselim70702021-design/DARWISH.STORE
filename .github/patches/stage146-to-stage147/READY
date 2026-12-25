@@ -1,1 +1,1 @@
-Stage147 audit identity snapshot fix. Build only after the Stage146 baseline artifact and all three patch checksums have been verified by the workflow.
+Verified Stage147 patch payload uploaded; base64 and xz SHA-256 verified before rebuild.
