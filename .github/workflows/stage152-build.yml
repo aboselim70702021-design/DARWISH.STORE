@@ -5,8 +5,7 @@ on:
   push:
     branches: [stage152-unified-financial-conflicts]
     paths:
-      - '.github/patches/stage152-financial/stage152_full.patch.xz.b64'
-      - '.github/workflows/stage152-build.yml'
+      - '.github/patches/stage152/READY'
 
 permissions:
   contents: read
@@ -18,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Verify unified financial decisions and build signed APK
+    name: Review source, test and build signed APK
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -52,7 +51,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: ${{ github.workspace }}/stage151-artifact
 
-      - name: Apply Stage152 unified financial conflict patch
+      - name: Apply Stage152 changes and prepare project
         id: locate
         shell: bash
         run: |
@@ -64,18 +63,23 @@ jobs:
           SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
           test -n "$SETTINGS"
           PROJECT_DIR="$(dirname "$SETTINGS")"
-          PATCH_DIR="$GITHUB_WORKSPACE/.github/patches/stage152-financial"
+          PATCH_DIR="$GITHUB_WORKSPACE/.github/patches/stage152"
           PATCH_B64="$RUNNER_TEMP/stage152.patch.xz.b64"
           PATCH_XZ="$RUNNER_TEMP/stage152.patch.xz"
           PATCH_FILE="$RUNNER_TEMP/stage152.patch"
-          test -s "$PATCH_DIR/stage152_full.patch.xz.b64"
-          cp "$PATCH_DIR/stage152_full.patch.xz.b64" "$PATCH_B64"
+          cat "$PATCH_DIR"/part-* > "$PATCH_B64"
+          echo "f541c982ed949d8f2d00a7153587b4d2e451895203ced338885ca303f03876d8  $PATCH_B64" | sha256sum --check
           base64 --decode "$PATCH_B64" > "$PATCH_XZ"
-          xz --test "$PATCH_XZ"
+          echo "659480c70eb04d8a39ff43ab2612b20f67562265b0dac52182d4020f70234875  $PATCH_XZ" | sha256sum --check
           xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          echo "428edf4dad0bef6735d1acdd127aaf9025a7ca5a07ba535b1d48eb937ad8e21f  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           python3 "$PROJECT_DIR/tools/update_stage152_release_contracts.py"
+          mkdir -p "$PROJECT_DIR/.github/workflows"
+          cp "$GITHUB_WORKSPACE/.github/workflows/stage152-build.yml" "$PROJECT_DIR/.github/workflows/stage152-build.yml"
+          cp "$GITHUB_WORKSPACE/.github/workflows/stage152-build.yml" "$PROJECT_DIR/.github/workflows/build.yml"
+          cp "$GITHUB_WORKSPACE/.github/workflows/stage152-build.yml" "$PROJECT_DIR/build.yml"
           grep -F "applicationId 'com.darwish.store'" "$PROJECT_DIR/app/build.gradle"
           grep -F "versionCode 224" "$PROJECT_DIR/app/build.gradle"
           grep -F "versionName '0.22.60-stage152-unified-financial-conflicts'" "$PROJECT_DIR/app/build.gradle"
@@ -93,16 +97,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 tools/update_stage152_release_contracts.py
           python3 tools/verify_source.py
           shopt -s nullglob
           TESTS=(tools/test_*.py)
-          test "${#TESTS[@]}" -eq 210
-          for TEST_FILE in "${TESTS[@]}"; do
-            timeout 120s python3 "$TEST_FILE"
+          test "\${#TESTS[@]}" -eq 210
+          for TEST_FILE in "\${TESTS[@]}"; do
+            echo "===== \${TEST_FILE} ====="
+            timeout 120s python3 "\${TEST_FILE}"
           done
           python3 -m py_compile tools/*.py
 
-      - name: Package source archive
+      - name: Package verified source archive
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: |
           set -euo pipefail
@@ -111,7 +117,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.60-STAGE152-UNIFIED-FINANCIAL-SOURCE
+          name: DARWISH-STORE-0.22.60-STAGE152-UNIFIED-FINANCIAL-CONFLICTS-SOURCE
           path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.60_STAGE152_UNIFIED_FINANCIAL_CONFLICTS_SOURCE.zip
           if-no-files-found: error
           retention-days: 14
@@ -121,11 +127,32 @@ jobs:
         run: gradle --no-daemon --stacktrace clean testDebugUnitTest
 
       - name: Android Lint
+        id: lint
+        continue-on-error: true
         working-directory: ${{ steps.locate.outputs.project_dir }}
         run: gradle --no-daemon --stacktrace lintRelease
 
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.60-STAGE152-LINT-REPORT
+          path: |
+            ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
+            ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop if Android Lint found errors
+        if: steps.lint.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "Android Lint reported errors. Download the LINT-REPORT artifact for details."
+          exit 1
+
       - name: Validate protected signing key
         id: signing
+        if: steps.lint.outcome == 'success'
         shell: bash
         env:
           DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
@@ -164,6 +191,7 @@ jobs:
           PY_SIGNING
 
       - name: Build signed release APK
+        if: steps.lint.outcome == 'success'
         working-directory: ${{ steps.locate.outputs.project_dir }}
         env:
           DARWISH_RELEASE_STORE_FILE: ${{ steps.signing.outputs.keystore_path }}
@@ -185,7 +213,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DARWISH-STORE-0.22.60-STAGE152-UNIFIED-FINANCIAL-APK
+          name: DARWISH-STORE-0.22.60-stage152-unified-financial-conflicts-APK
           path: |
             ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/release/app-release.apk
             ${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256
