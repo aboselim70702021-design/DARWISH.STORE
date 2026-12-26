@@ -1,1 +1,1 @@
-Stage152 verified patch segments are checksum-matched. Atomic financial decision fix applied: local reversal and remote bundle application now execute before one SQLite decision commit, with rollback on any failed event. Run updated Stage152 build workflow.
+Stage152 atomic financial decision patch updated: resolver applies the incoming bundle inside the outer SQLite transaction and the confirmation UI no longer launches a second apply pass. Run regression and Android build validation.
