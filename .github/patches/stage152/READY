@@ -1,1 +1,1 @@
-Stage152 verified patch segments are checksum-matched. Run the updated Stage152 build workflow.
+Stage152 verified patch segments are checksum-matched. Compile fix applied: int-return path corrected. Run updated Stage152 build workflow.
