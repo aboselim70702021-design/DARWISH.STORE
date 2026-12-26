@@ -132,19 +132,23 @@ jobs:
           cloud.write_text(source, encoding="utf-8")
 
           source = main.read_text(encoding="utf-8")
-          old_ui = """        int resolved=CloudSyncManager.resolveTransactionalBundleDecision(db.getWritableDatabase(),group.bundleId,decision,currentUser,currentDisplayName,authenticatedSessionRole(),CloudSyncManager.deviceId(this));
-                toast("تم تسجيل قرارك للمعاملة كاملة بعدد "+resolved+" حدثًا");
-                if("keep_local".equals(decision))syncConflictsReview();
-                else CloudSyncManager.applySafeInboxEvents(db.getWritableDatabase(),(ok,result)->runOnUiThread(()->{if(!requireCurrentAdminAction())return;toast(result);syncConflictsReview();}));"""
-          new_ui = """        int resolved=CloudSyncManager.resolveTransactionalBundleDecision(db.getWritableDatabase(),group.bundleId,decision,currentUser,currentDisplayName,authenticatedSessionRole(),CloudSyncManager.deviceId(this));
-                toast("تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة — عدد الأحداث: "+resolved);
-                syncConflictsReview();"""
-          if old_ui in source:
-              if source.count(old_ui) != 1:
-                  raise SystemExit("Stage152 transactional decision UI target was not unique")
-              source = source.replace(old_ui, new_ui)
-          elif "تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة" not in source:
-              raise SystemExit("Stage152 transactional decision UI target was not found")
+          old_toast = 'toast("تم تسجيل قرارك للمعاملة كاملة بعدد "+resolved+" حدثًا");'
+          new_toast = 'toast("تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة — عدد الأحداث: "+resolved);'
+          if old_toast in source:
+              if source.count(old_toast) != 1:
+                  raise SystemExit("Stage152 transactional toast target was not unique")
+              source = source.replace(old_toast, new_toast)
+          elif new_toast not in source:
+              raise SystemExit("Stage152 transactional toast target was not found")
+          old_async = '''        if("keep_local".equals(decision))syncConflictsReview();
+                  else CloudSyncManager.applySafeInboxEvents(db.getWritableDatabase(),(ok,result)->runOnUiThread(()->{if(!requireCurrentAdminAction())return;toast(result);syncConflictsReview();}));'''
+          new_async = "        syncConflictsReview();"
+          if old_async in source:
+              if source.count(old_async) != 1:
+                  raise SystemExit("Stage152 transactional UI completion block was not unique")
+              source = source.replace(old_async, new_async)
+          elif new_async not in source:
+              raise SystemExit("Stage152 transactional UI completion block was not found")
           main.write_text(source, encoding="utf-8")
 
           source = test.read_text(encoding="utf-8")
