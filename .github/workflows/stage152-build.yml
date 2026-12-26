@@ -75,6 +75,18 @@ jobs:
           echo "428edf4dad0bef6735d1acdd127aaf9025a7ca5a07ba535b1d48eb937ad8e21f  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          python3 - "$PROJECT_DIR/app/src/main/java/com/darwish/store/CloudSyncManager.java" <<'PY_FIX'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text(encoding="utf-8")
+          old = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return true;'
+          new = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return 1;'
+          if s.count(old) != 1:
+              raise SystemExit("Stage152 return-type correction did not match exactly once")
+          p.write_text(s.replace(old, new), encoding="utf-8")
+          print("Applied exact Stage152 int return correction.")
+          PY_FIX
           python3 "$PROJECT_DIR/tools/update_stage152_release_contracts.py"
           mkdir -p "$PROJECT_DIR/.github/workflows"
           cp "$GITHUB_WORKSPACE/.github/workflows/stage152-build.yml" "$PROJECT_DIR/.github/workflows/stage152-build.yml"
