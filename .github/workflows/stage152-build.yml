@@ -75,17 +75,105 @@ jobs:
           echo "428edf4dad0bef6735d1acdd127aaf9025a7ca5a07ba535b1d48eb937ad8e21f  $PATCH_FILE" | sha256sum --check
           patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
           patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
-          python3 - "$PROJECT_DIR/app/src/main/java/com/darwish/store/CloudSyncManager.java" <<'PY_FIX'
+          python3 - "$PROJECT_DIR" <<'PY_FIX'
           from pathlib import Path
           import sys
-          p = Path(sys.argv[1])
-          s = p.read_text(encoding="utf-8")
-          old = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return true;'
-          new = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return 1;'
-          if s.count(old) != 1:
-              raise SystemExit("Stage152 return-type correction did not match exactly once")
-          p.write_text(s.replace(old, new), encoding="utf-8")
-          print("Applied exact Stage152 int return correction.")
+
+          root = Path(sys.argv[1])
+          cloud = root / "app/src/main/java/com/darwish/store/CloudSyncManager.java"
+          main = root / "app/src/main/java/com/darwish/store/MainActivity.java"
+          test = root / "tools/test_stage152_three_way_invoice_purchase_decisions.py"
+          report = root / "STAGE152_UNIFIED_FINANCIAL_CONFLICT_DECISIONS_AR.md"
+
+          source = cloud.read_text(encoding="utf-8")
+          old_return = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return true;'
+          new_return = 'rejectIncomingTransactionalBundleByMarker(db,bundleId,"admin","admin",readMetadata(db,"device_id"));db.setTransactionSuccessful();return 1;'
+          if old_return in source:
+              if source.count(old_return) != 1:
+                  raise SystemExit("Stage152 return-type correction was not unique")
+              source = source.replace(old_return, new_return)
+          elif new_return not in source:
+              raise SystemExit("Stage152 return-type correction target was not found")
+          old_resolver = """            for(int i=0;i<conflictIds.size();i++){
+                          android.content.ContentValues conflict=new android.content.ContentValues();conflict.put("status","resolved");conflict.put("resolved_at",now);conflict.put("resolution_note","admin_"+decision+"_complete_transaction");
+                          if(db.update("sync_conflicts",conflict,"id=? AND status='open'",new String[]{String.valueOf(conflictIds.get(i)[0])})!=1)throw new IllegalStateException("تعذر إغلاق سجل تعارض");
+                          auditConflictDecision(db,conflictIds.get(i)[0],eventIds.get(i),"admin_"+decision,actorUsername,actorDisplayName,actorRole,deviceId);
+                      }
+                      appendCloudSyncedAdminAudit(db,actorUsername,actorRole,"قرار تعارض مزامنة على معاملة كاملة: "+decision+" | الحزمة: "+bundleId+" | الأحداث: "+count,System.currentTimeMillis());
+                      db.setTransactionSuccessful();return count;"""
+          new_resolver = """            for(int i=0;i<conflictIds.size();i++){
+                          android.content.ContentValues conflict=new android.content.ContentValues();conflict.put("status","resolved");conflict.put("resolved_at",now);conflict.put("resolution_note","admin_"+decision+"_complete_transaction");
+                          if(db.update("sync_conflicts",conflict,"id=? AND status='open'",new String[]{String.valueOf(conflictIds.get(i)[0])})!=1)throw new IllegalStateException("تعذر إغلاق سجل تعارض");
+                          auditConflictDecision(db,conflictIds.get(i)[0],eventIds.get(i),"admin_"+decision,actorUsername,actorDisplayName,actorRole,deviceId);
+                      }
+                      // Apply the incoming bundle as a nested SQLite transaction before this
+                      // decision transaction commits. A failed apply throws and rolls back both
+                      // the local reversal and every incoming row, ledger entry and decision marker.
+                      if(!"keep_local".equals(decision)){
+                          int appliedBundleRows=applyOneTransactionalBundle(db,bundleId);
+                          if(appliedBundleRows!=count){
+                              String applyFailure="";
+                              Cursor failureCursor=null;
+                              try{
+                                  failureCursor=db.rawQuery("SELECT IFNULL(last_error,'') FROM sync_inbox WHERE bundle_id=? AND status IN ('conflict','needs_dependency','pending_apply') ORDER BY received_at DESC LIMIT 1",new String[]{bundleId});
+                                  if(failureCursor.moveToFirst())applyFailure=failureCursor.getString(0);
+                              }finally{if(failureCursor!=null)failureCursor.close();}
+                              throw new IllegalStateException(applyFailure==null||applyFailure.trim().isEmpty()?"تعذر تطبيق كل أحداث المعاملة؛ تم إلغاء العكس والقرار بالكامل":applyFailure);
+                          }
+                      }
+                      appendCloudSyncedAdminAudit(db,actorUsername,actorRole,"قرار تعارض مزامنة على معاملة كاملة: "+decision+" | الحزمة: "+bundleId+" | الأحداث: "+count,System.currentTimeMillis());
+                      db.setTransactionSuccessful();return count;"""
+          if old_resolver in source:
+              if source.count(old_resolver) != 1:
+                  raise SystemExit("Stage152 atomic resolver insertion point was not unique")
+              source = source.replace(old_resolver, new_resolver)
+          elif "int appliedBundleRows=applyOneTransactionalBundle(db,bundleId);" not in source:
+              raise SystemExit("Stage152 atomic resolver insertion point was not found")
+          cloud.write_text(source, encoding="utf-8")
+
+          source = main.read_text(encoding="utf-8")
+          old_ui = """        int resolved=CloudSyncManager.resolveTransactionalBundleDecision(db.getWritableDatabase(),group.bundleId,decision,currentUser,currentDisplayName,authenticatedSessionRole(),CloudSyncManager.deviceId(this));
+                toast("تم تسجيل قرارك للمعاملة كاملة بعدد "+resolved+" حدثًا");
+                if("keep_local".equals(decision))syncConflictsReview();
+                else CloudSyncManager.applySafeInboxEvents(db.getWritableDatabase(),(ok,result)->runOnUiThread(()->{if(!requireCurrentAdminAction())return;toast(result);syncConflictsReview();}));"""
+          new_ui = """        int resolved=CloudSyncManager.resolveTransactionalBundleDecision(db.getWritableDatabase(),group.bundleId,decision,currentUser,currentDisplayName,authenticatedSessionRole(),CloudSyncManager.deviceId(this));
+                toast("تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة — عدد الأحداث: "+resolved);
+                syncConflictsReview();"""
+          if old_ui in source:
+              if source.count(old_ui) != 1:
+                  raise SystemExit("Stage152 transactional decision UI target was not unique")
+              source = source.replace(old_ui, new_ui)
+          elif "تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة" not in source:
+              raise SystemExit("Stage152 transactional decision UI target was not found")
+          main.write_text(source, encoding="utf-8")
+
+          source = test.read_text(encoding="utf-8")
+          anchor = 'assert "getTransactionalBundleDecisionStructureBlockReason" in CLOUD'
+          assertions = '''assert "getTransactionalBundleDecisionStructureBlockReason" in CLOUD
+          resolver_start = CLOUD.index("public static int resolveTransactionalBundleDecision")
+          resolver_end = CLOUD.index("public static boolean isTransactionalBundleAwaitingManualApproval", resolver_start)
+          resolver = CLOUD[resolver_start:resolver_end]
+          assert "int appliedBundleRows=applyOneTransactionalBundle(db,bundleId);" in resolver
+          assert "if(appliedBundleRows!=count)" in resolver
+          assert resolver.index("applyOneTransactionalBundle(db,bundleId)") < resolver.index("db.setTransactionSuccessful();return count;")
+          ui_start = MAIN.index("void confirmResolveTransactionalBundle(")
+          ui_end = MAIN.index("void confirmRetryTransactionalBundle(", ui_start)
+          decision_ui = MAIN[ui_start:ui_end]
+          assert "CloudSyncManager.applySafeInboxEvents" not in decision_ui
+          assert "تم تنفيذ قرارك على المعاملة كاملة داخل عملية واحدة" in decision_ui'''
+          if 'resolver_start = CLOUD.index("public static int resolveTransactionalBundleDecision")' not in source:
+              if source.count(anchor) != 1:
+                  raise SystemExit("Stage152 regression test insertion point was not unique")
+              source = source.replace(anchor, assertions)
+          test.write_text(source, encoding="utf-8")
+
+          source = report.read_text(encoding="utf-8")
+          source = source.replace(
+              "- تنفيذ العكس وإعادة التطبيق داخل معاملة SQLite واحدة؛ الفشل يعيد العملية كلها.",
+              "- تنفيذ العكس وإعادة تطبيق الحزمة الواردة كتداخل داخل معاملة SQLite نفسها قبل اعتماد قرار المدير؛ فشل أي حدث يعيد العكس والوارد وعلامة القرار وسجلات الحسم كلها."
+          )
+          report.write_text(source, encoding="utf-8")
+          print("Applied Stage152 atomic replace/accept decision fix and regression contracts.")
           PY_FIX
           python3 "$PROJECT_DIR/tools/update_stage152_release_contracts.py"
           mkdir -p "$PROJECT_DIR/.github/workflows"
