@@ -1,1 +1,1 @@
-Stage152 verified patch segments are checksum-matched. Compile fix applied: int-return path corrected. Run updated Stage152 build workflow.
+Stage152 verified patch segments are checksum-matched. Atomic financial decision fix applied: local reversal and remote bundle application now execute before one SQLite decision commit, with rollback on any failed event. Run updated Stage152 build workflow.
