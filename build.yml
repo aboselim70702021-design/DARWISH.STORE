@@ -1,0 +1,238 @@
+name: Build Darwish Store 0.22.61-stage153-store-close-governance
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage153-store-close-governance]
+    paths:
+      - '.github/patches/stage153/READY'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Review source, test and build signed APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install Android SDK and Gradle
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Download verified Stage152 source
+        uses: actions/download-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.60-STAGE152-UNIFIED-FINANCIAL-CONFLICTS-SOURCE
+          run-id: 51934672760
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ github.workspace }}/stage152-artifact
+
+      - name: Apply Stage153 changes and prepare project
+        id: locate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_ZIP="$GITHUB_WORKSPACE/stage152-artifact/ASHRAT_OMR_POS_0.22.60_STAGE152_UNIFIED_FINANCIAL_CONFLICTS_SOURCE.zip"
+          test -s "$SOURCE_ZIP"
+          mkdir -p "$GITHUB_WORKSPACE/extracted-source"
+          unzip -q -o "$SOURCE_ZIP" -d "$GITHUB_WORKSPACE/extracted-source"
+          SETTINGS="$(find "$GITHUB_WORKSPACE/extracted-source" -type f -name settings.gradle -not -path '*/.gradle/*' -not -path '*/build/*' -print -quit)"
+          test -n "$SETTINGS"
+          PROJECT_DIR="$(dirname "$SETTINGS")"
+          PATCH_DIR="$GITHUB_WORKSPACE/.github/patches/stage153"
+          PATCH_B64="$RUNNER_TEMP/stage153.patch.xz.b64"
+          PATCH_XZ="$RUNNER_TEMP/stage153.patch.xz"
+          PATCH_FILE="$RUNNER_TEMP/stage153.patch"
+          cat "$PATCH_DIR"/part-* > "$PATCH_B64"
+          EXPECTED_B64_SHA256="$(awk '$2=="stage153.patch.xz.b64" {print $1}' "$PATCH_DIR/SHA256SUMS")"
+          ACTUAL_B64_SHA256="$(sha256sum "$PATCH_B64" | awk '{print $1}')"
+          test -n "$EXPECTED_B64_SHA256"
+          test "$ACTUAL_B64_SHA256" = "$EXPECTED_B64_SHA256"
+          base64 --decode "$PATCH_B64" > "$PATCH_XZ"
+          xz --test "$PATCH_XZ"
+          xz --decompress --stdout "$PATCH_XZ" > "$PATCH_FILE"
+          patch --batch --fuzz=0 --dry-run -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          patch --batch --fuzz=0 -p1 -d "$PROJECT_DIR" < "$PATCH_FILE"
+          python3 "$PROJECT_DIR/tools/update_stage153_release_contracts.py"
+          mkdir -p "$PROJECT_DIR/.github/workflows"
+          cp "$GITHUB_WORKSPACE/.github/workflows/stage153-build.yml" "$PROJECT_DIR/.github/workflows/stage153-build.yml"
+          cp "$GITHUB_WORKSPACE/.github/workflows/stage153-build.yml" "$PROJECT_DIR/build.yml"
+          grep -F "applicationId 'com.darwish.store'" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionCode 225" "$PROJECT_DIR/app/build.gradle"
+          grep -F "versionName '0.22.61-stage153-store-close-governance'" "$PROJECT_DIR/app/build.gradle"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install source test dependency
+        run: python -m pip install --disable-pip-version-check Pillow
+
+      - name: Run complete source review
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/update_stage153_release_contracts.py
+          python3 tools/verify_source.py
+          shopt -s nullglob
+          TESTS=(tools/test_*.py)
+          test "${#TESTS[@]}" -eq 211
+          for TEST_FILE in "${TESTS[@]}"; do
+            echo "===== ${TEST_FILE} ====="
+            timeout 120s python3 "${TEST_FILE}"
+          done
+          python3 -m py_compile tools/*.py
+
+      - name: Android unit tests
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace clean testDebugUnitTest
+
+      - name: Android Lint
+        id: lint
+        continue-on-error: true
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        run: gradle --no-daemon --stacktrace lintRelease
+
+      - name: Upload Android Lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.61-STAGE153-LINT-REPORT
+          path: |
+            ${{ steps.locate.outputs.project_dir }}/app/build/reports/lint-results-release.html
+            ${{ steps.locate.outputs.project_dir }}/app/build/intermediates/lint_intermediate_text_report/release/lint-results-release.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop if Android Lint found errors
+        if: steps.lint.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "Android Lint reported errors. Download the LINT-REPORT artifact for details."
+          exit 1
+
+      - name: Validate protected signing key
+        id: signing
+        if: steps.lint.outcome == 'success'
+        shell: bash
+        env:
+          DARWISH_SIGNING_BUNDLE: ${{ secrets.DARWISH_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_SIGNING'
+          import base64, json, os, subprocess
+          from pathlib import Path
+          raw = os.environ.get("DARWISH_SIGNING_BUNDLE", "").strip()
+          if not raw:
+              raise SystemExit("Missing repository secret DARWISH_KEYSTORE_BASE64.")
+          try:
+              bundle = json.loads(base64.b64decode(raw, validate=True).decode("utf-8"))
+          except Exception:
+              raise SystemExit("Signing secret must be a Base64-encoded JSON bundle.") from None
+          fields = ("keystore_base64", "store_password", "key_alias", "key_password")
+          values = {}
+          for field in fields:
+              value = bundle.get(field)
+              if not isinstance(value, str) or not value or "\n" in value or "\r" in value:
+                  raise SystemExit(f"Invalid signing field: {field}.")
+              values[field] = value
+              print(f"::add-mask::{value}")
+          key_bytes = base64.b64decode(values["keystore_base64"], validate=True)
+          if not key_bytes:
+              raise SystemExit("Signing keystore is empty.")
+          key_path = Path(os.environ["RUNNER_TEMP"]) / "darwish-release-signing.jks"
+          key_path.write_bytes(key_bytes)
+          check = subprocess.run(["keytool", "-list", "-keystore", str(key_path), "-storepass", values["store_password"], "-alias", values["key_alias"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          if check.returncode:
+              raise SystemExit("Signing keystore validation failed.")
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as f:
+              f.write(f"keystore_path={key_path}\n")
+              for name in ("store_password", "key_alias", "key_password"):
+                  f.write(f"{name}={values[name]}\n")
+          PY_SIGNING
+
+      - name: Build signed release APK
+        if: steps.lint.outcome == 'success'
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        env:
+          DARWISH_RELEASE_STORE_FILE: ${{ steps.signing.outputs.keystore_path }}
+          DARWISH_RELEASE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          DARWISH_RELEASE_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          DARWISH_RELEASE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        run: gradle --no-daemon --stacktrace assembleRelease
+
+      - name: Verify APK package, version and signature
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.darwish.store' versionCode='225' versionName='0.22.61-stage153-store-close-governance'"
+          sha256sum "$APK" | tee app-release.apk.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.61-stage153-store-close-governance-APK
+          path: |
+            ${{ steps.locate.outputs.project_dir }}/app/build/outputs/apk/release/app-release.apk
+            ${{ steps.locate.outputs.project_dir }}/app-release.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Mark verified release status and package source archive
+        working-directory: ${{ steps.locate.outputs.project_dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY_STATUS'
+          from pathlib import Path
+          p = Path("BUILD_STATUS_AR.txt")
+          old = p.read_text(encoding="utf-8")
+          marker = "سجل المراحل السابقة"
+          history = old.split(marker, 1)[1].lstrip() if marker in old else old
+          current = """حالة البناء: Stage153 — حوكمة إقفالات الورديات واليومية والفترات المحاسبية
+الإصدار: 0.22.61-stage153-store-close-governance | versionCode 225 | schema 60
+applicationId: com.darwish.store | قاعدة البيانات: darwish.db
+التحقق: اجتازت اختبارات المصدر 211/211، واختبارات Android Unit، وAndroid Lint دون أخطاء، وبناء APK Release والتحقق من هوية الحزمة والتوقيع.
+نطاق التغيير: الوردية لا تُقفل إلا من جهاز فتحها؛ إقفال اليومية والفترة حالة واحدة للمحل؛ تعارضات الإقفال تظهر في شاشة الكروت الموحدة مع قرار مدير موثق ومزامن.
+حدود الاختبار: لم يُجرَ بعد اختبار حي على SUNMI والموبايل. لا توجد تغييرات أو عمليات حذف لبيانات Firebase أو بيانات المحل.
+"""
+          p.write_text(current + "\n" + marker + "\n" + history, encoding="utf-8")
+          PY_STATUS
+          zip -qr "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.61_STAGE153_STORE_CLOSE_GOVERNANCE_SOURCE.zip" . -x '*/__pycache__/*' '*.pyc' '*/build/*' '*/.gradle/*' 'stage153_test_results*.txt'
+          sha256sum "$GITHUB_WORKSPACE/ASHRAT_OMR_POS_0.22.61_STAGE153_STORE_CLOSE_GOVERNANCE_SOURCE.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DARWISH-STORE-0.22.61-STAGE153-STORE-CLOSE-GOVERNANCE-SOURCE
+          path: ${{ github.workspace }}/ASHRAT_OMR_POS_0.22.61_STAGE153_STORE_CLOSE_GOVERNANCE_SOURCE.zip
+          if-no-files-found: error
+          retention-days: 14
